@@ -8,7 +8,7 @@ test('edits a paused ring scene and preserves a locked field', async ({ page }) 
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('.scene-frame');
   const frame = () => canvas.evaluate((element) => element.toDataURL());
   await expect(canvas).toBeVisible();
   const initial = await frame();
@@ -44,7 +44,7 @@ test('edits a paused ring scene and preserves a locked field', async ({ page }) 
 test('keeps canvas and transport visible without page overflow at 360 px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
-  await expect(page.locator('canvas')).toBeInViewport();
+  await expect(page.locator('.scene-frame')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Играть' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
@@ -52,7 +52,7 @@ test('keeps canvas and transport visible without page overflow at 360 px', async
 test('downloads a PNG of the current canvas and returns focus on close', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Один шаг' }).click();
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('.scene-frame');
   const source = await canvas.evaluate((element) => element.toDataURL());
   const exportButton = page.getByRole('button', { name: 'Экспорт', exact: true });
   await exportButton.click();
@@ -89,7 +89,7 @@ test('downloads a PNG of the current canvas and returns focus on close', async (
 test('exports actual H.264 from the start without changing the preview', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Один шаг' }).click();
-  const frame = () => page.locator('canvas').evaluate((element) => element.toDataURL());
+  const frame = () => page.locator('.scene-frame').evaluate((element) => element.toDataURL());
   const before = await frame();
   await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -131,4 +131,67 @@ test('discloses missing H.264 without offering a mislabeled download', async ({ 
   await expect(dialog.getByRole('link')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'PNG', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Сформировать PNG' })).toBeEnabled();
+});
+
+test('switches with the keyboard, restores each draft, and exports the active preset', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Воспроизведение' })).toBeInViewport({ ratio: 1 });
+  const rings = page.getByRole('radio', { name: 'Побег из колец' });
+  const fans = page.getByRole('radio', { name: 'Частицы и веера' });
+  const seed = page.getByRole('textbox', { name: 'Seed' });
+  await seed.fill('123');
+  await seed.press('Enter');
+  await page.getByRole('button', { name: 'Блокировка: Количество колец' }).click();
+  await rings.focus();
+  await rings.press('ArrowRight');
+  await expect(fans).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Частицы и веера' })).toBeVisible();
+  await expect(seed).toHaveValue('42017');
+  await expect(page.locator('.telemetry')).toContainText('Шариков в раунде: 6 / 6');
+
+  const canvas = page.locator('.scene-frame');
+  const firstFrame = await canvas.evaluate((element) => element.toDataURL());
+  await page.getByRole('button', { name: 'Один шаг' }).click();
+  expect(await canvas.evaluate((element) => element.toDataURL())).not.toBe(firstFrame);
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'PNG', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Сформировать PNG' }).click();
+  await expect(dialog.getByRole('link', { name: 'Скачать PNG' })).toHaveAttribute('download', 'particle-fans-42017.png');
+  await page.keyboard.press('Escape');
+  await fans.focus();
+  await fans.press('ArrowLeft');
+  await expect(rings).toBeChecked();
+  await expect(seed).toHaveValue('123');
+  await expect(page.getByRole('button', { name: 'Блокировка: Количество колец' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('uses accessible bottom sheets and changes only the UI theme on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  const presets = page.getByRole('button', { name: 'Пресеты' });
+  await presets.click();
+  const picker = page.getByRole('dialog', { name: 'Выбор сцены' });
+  await picker.getByText('Частицы и веера').click();
+  await expect(picker.getByRole('radio', { name: 'Частицы и веера' })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(presets).toBeFocused();
+  const settings = page.getByRole('button', { name: 'Настройки', exact: true });
+  await settings.click();
+  await expect(page.getByRole('dialog', { name: 'Настройки сцены' }).getByText('Инспектор')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeFocused();
+
+  const canvas = page.locator('.scene-frame');
+  const frame = () => canvas.evaluate((element) => element.toDataURL());
+  const original = await frame();
+  const theme = page.getByRole('combobox', { name: 'Тема интерфейса' });
+  await theme.selectOption('light');
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(253, 247, 255)');
+  expect(await frame()).toBe(original);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await theme.selectOption('system');
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(21, 18, 27)');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });

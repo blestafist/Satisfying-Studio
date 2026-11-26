@@ -3,6 +3,7 @@ import { createClock, TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Run } from '../simulation/preset';
 import { parseSeed } from '../simulation/seed';
 import { MP4_PROFILE as FRAME } from '../media/profile';
+import { Icon } from '../ui/Icon';
 
 const RATE_OPTIONS = [0.25, 0.5, 1, 1.5, 2];
 
@@ -29,10 +30,10 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => v
   </div>;
 }
 
-function readStats(run: Run) { return { tick: run.tick, finished: run.finished, remaining: run.status }; }
+function readStats(run: Run) { return { tick: run.tick, finished: run.finished, remaining: run.status, resultLabel: run.resultLabel }; }
 
-export function Preview({ run, visual, playing, seed, statusLabel, setSeed, togglePlay, restart, stopped }: {
-  run: Run; visual: Parameters; playing: boolean; seed: number; statusLabel: string;
+export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped }: {
+  run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
   setSeed: (value: number) => void; togglePlay: () => void; restart: () => void; stopped: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -79,21 +80,23 @@ export function Preview({ run, visual, playing, seed, statusLabel, setSeed, togg
   }
 
   return <section className="workspace panel" aria-labelledby="preview-title">
-    <header className="workspace-heading"><div><p className="eyebrow">Сцена</p><h2 id="preview-title">Предпросмотр</h2></div><span className="badge">9:16 <span aria-hidden="true">·</span> 720 × 1280</span></header>
-    <div className="stage"><canvas ref={canvas} width={FRAME.width} height={FRAME.height} aria-label="Кадр процедурной анимации" />
+    <header className="workspace-heading"><div><p className="eyebrow">Предпросмотр</p><h2 id="preview-title">{title}</h2></div><span className="badge" title="720 × 1280"><Icon name="crop" /> 9:16</span></header>
+    <div className="stage"><canvas className="scene-frame" ref={canvas} width={FRAME.width} height={FRAME.height} aria-label="Кадр процедурной анимации" />
       {failure && <p className="notice error" role="alert">{failure}</p>}
     </div>
     <footer className="workspace-footer">
       <div className="transport" role="group" aria-label="Воспроизведение">
         <button className={`button filled play ${playing ? 'on' : ''}`} type="button" onClick={togglePlay} disabled={!!failure} title="Пробел — пауза или воспроизведение">
-          <span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span> {playing ? 'Пауза' : 'Играть'}</button>
-        <button className="button subtle transport-icon" type="button" onClick={restart} title="Сначала" aria-label="Сначала">↺</button>
-        <button className="button subtle transport-icon" type="button" onClick={step} disabled={playing || stats.finished || !!failure} title="Один шаг симуляции" aria-label="Один шаг">▸▏</button>
-        <select aria-label="Скорость воспроизведения" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{RATE_OPTIONS.map((value) => <option key={value} value={value}>{value}×</option>)}</select>
+          <Icon name={playing ? 'pause' : 'play'} /> {playing ? 'Пауза' : 'Играть'}</button>
+        <div className="connected" role="group" aria-label="Начало и шаг кадра">
+          <button className="icon-button tonal" type="button" onClick={restart} title="Сначала" aria-label="Сначала"><Icon name="restart" /></button>
+          <button className="icon-button tonal" type="button" onClick={step} disabled={playing || stats.finished || !!failure} title="Один шаг симуляции" aria-label="Один шаг"><Icon name="step" /></button>
+        </div>
+        <select className="speed" aria-label="Скорость воспроизведения" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{RATE_OPTIONS.map((value) => <option key={value} value={value}>{value}×</option>)}</select>
       </div>
-      <div className="scene-data"><span className="telemetry">{(stats.tick / TICKS_PER_SECOND).toFixed(2)} с <span aria-hidden="true">·</span> {statusLabel}: {stats.remaining[0]} / {stats.remaining[1]}</span>
-        <SeedField key={seed} seed={seed} change={setSeed} /></div>
-      {stats.finished && <p className="finish-message" role="status">Раунд завершён. Нажмите «Играть», чтобы повторить.</p>}
+      <div className="scene-data"><span className="telemetry"><Icon name="clock" /> {(stats.tick / TICKS_PER_SECOND).toFixed(2)} с <span aria-hidden="true">·</span> {statusLabel}: {stats.remaining[0]} / {stats.remaining[1]}</span>
+        <SeedField key={`${seedKey}-${seed}`} seed={seed} change={setSeed} /></div>
+      {stats.finished && <p className="finish-message" role="status">{stats.resultLabel ?? 'Раунд завершён.'} Нажмите «Играть», чтобы повторить.</p>}
     </footer>
   </section>;
 }

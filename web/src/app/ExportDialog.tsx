@@ -3,6 +3,7 @@ import { MP4_PROFILE } from '../media/profile';
 import { TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Preset, Run } from '../simulation/preset';
 import { drawFrame } from './Preview';
+import { Icon } from '../ui/Icon';
 
 type Format = 'mp4' | 'png';
 type Job = { label: string; progress?: number };
@@ -14,8 +15,10 @@ function Download({ file, filename }: { file: Blob; filename: string }) {
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [file]);
-  return url ? <a className="button filled" href={url} download={filename}>Скачать {filename.split('.').at(-1)?.toUpperCase()}</a> : null;
+  return url ? <a className="button filled" href={url} download={filename}><Icon name="download" /> Скачать {filename.split('.').at(-1)?.toUpperCase()}</a> : null;
 }
+
+const formats = { mp4: 'MP4 · H.264', png: 'PNG' } as const;
 
 async function exportPng(run: Run, params: Parameters) {
   const canvas = document.createElement('canvas');
@@ -124,10 +127,10 @@ export function ExportDialog({ preset, run, params, seed, close }: {
 
   return <dialog className="export-dialog" ref={dialog} aria-labelledby="export-title"
     onCancel={(event) => { event.preventDefault(); dismiss(); }}>
-    <header><p className="eyebrow">Вывод сцены</p><h2 id="export-title">Экспорт</h2></header>
-    <div className="export-format" role="group" aria-label="Формат файла">
-      <button type="button" className="button tonal" aria-pressed={format === 'mp4'} disabled={!!job} onClick={() => { setFormat('mp4'); clearFeedback(); }}>MP4 · H.264</button>
-      <button type="button" className="button tonal" aria-pressed={format === 'png'} disabled={!!job} onClick={() => { setFormat('png'); clearFeedback(); }}>PNG</button>
+    <header className="export-head"><div className="export-mark"><Icon name="download" /></div><p className="eyebrow">Вывод сцены</p><h2 id="export-title">Экспорт</h2></header>
+    <div className="export-format connected" role="group" aria-label="Формат файла">
+      {(Object.keys(formats) as Format[]).map((id) => <button key={id} type="button" className="button tonal" aria-pressed={format === id} disabled={!!job}
+        onClick={() => { if (id !== format) { setFormat(id); clearFeedback(); } }}>{format === id && <Icon name="check" />}{formats[id]}</button>)}
     </div>
     <p className="export-copy"><strong>{width} × {height} · 9:16</strong>{format === 'mp4' && ` · ${fps} FPS · без звука`}</p>
     <p className="export-copy">{format === 'mp4' ? 'Ролик строится с начала по текущим настройкам и seed. Предпросмотр не перематывается.' : 'Снимок текущего кадра, без интерфейса и водяных знаков.'}</p>
@@ -135,8 +138,11 @@ export function ExportDialog({ preset, run, params, seed, close }: {
       <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
     </label>}
     {job && <div className="export-progress">
-      <p role="status">{job.label}</p>
-      <progress aria-label="Прогресс экспорта" max={100} value={job.progress} />
+      <div className="export-progress-label"><p role="status">{job.label}</p>{job.progress !== undefined && <span aria-hidden="true">{job.progress}%</span>}</div>
+      <div className="progress-track">
+        <progress aria-label="Прогресс экспорта" max={100} value={job.progress} />
+        {job.progress !== undefined && <div className="progress-wave" aria-hidden="true"><span style={{ width: `${job.progress}%` }} /></div>}
+      </div>
     </div>}
     {unsupported && format === 'mp4' && !message && <p className="notice error" role="alert">H.264 недоступен. Выберите PNG или переключитесь на браузер с WebCodecs и H.264.</p>}
     {message && <p className={`notice ${error ? 'error' : 'result'}`} role={error ? 'alert' : 'status'}>{message}</p>}

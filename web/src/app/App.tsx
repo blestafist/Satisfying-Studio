@@ -8,20 +8,39 @@ import type { Variation } from '../simulation/variation';
 import { Inspector } from './Inspector';
 import { Preview } from './Preview';
 import { ExportDialog } from './ExportDialog';
+import { PresetPicker } from './PresetPicker';
+import { Icon } from '../ui/Icon';
+import { Sheet } from '../ui/Sheet';
 import '../ui/theme.css';
 import './app.css';
 
-const [preset] = presets;
-const initial = defaults(preset.schema);
+type Draft = { params: Parameters; seed: number; locked: ReadonlySet<string> };
+const [firstPreset] = presets;
+const compactLayout = '(max-width: 55rem)';
+const themes = { dark: 'Тёмная', light: 'Светлая', system: 'Системная' } as const;
 
 export function App() {
-  const [params, setParams] = useState(initial);
-  const [seed, setSeed] = useState(DEFAULT_SEED);
-  const [run, setRun] = useState(() => preset.create(initial, DEFAULT_SEED));
+  const [preset, setPreset] = useState(firstPreset);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(presets.map((item) => [item.id, {
+    params: defaults(item.schema), seed: DEFAULT_SEED, locked: new Set<string>(),
+  }])));
+  const { params, seed, locked } = drafts[preset.id]!;
+  const [run, setRun] = useState(() => preset.create(params, seed));
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [locked, setLocked] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [compact, setCompact] = useState(() => matchMedia(compactLayout).matches);
+  const [sheet, setSheet] = useState<'presets' | 'inspector' | null>(null);
+  const [theme, setTheme] = useState<keyof typeof themes>('dark');
+
+  useEffect(() => {
+    const media = matchMedia(compactLayout);
+    function resize() { setCompact(media.matches); setSheet(null); }
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
+
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
 
   function apply(next: Parameters, nextSeed = seed) {
     const problem = preset.validate(next);
@@ -29,9 +48,26 @@ export function App() {
     if (nextSeed !== seed || Object.entries(preset.schema).some(([key, field]) => field.mode === 'reset' && next[key] !== params[key])) {
       setRun(preset.create(next, nextSeed));
     }
-    setParams(next);
-    setSeed(nextSeed);
+    setDrafts((previous) => ({ ...previous, [preset.id]: { ...previous[preset.id]!, params: next, seed: nextSeed } }));
     setError('');
+  }
+
+  function choose(id: string) {
+    const next = presets.find((item) => item.id === id);
+    if (!next || next === preset) return;
+    const draft = drafts[id]!;
+    setRun(next.create(draft.params, draft.seed));
+    setPreset(next);
+    setError('');
+  }
+
+  function toggleLock(key: string) {
+    setDrafts((previous) => {
+      const draft = previous[preset.id]!;
+      const next = new Set(draft.locked);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return { ...previous, [preset.id]: { ...draft, locked: next } };
+    });
   }
 
   function randomize(scope: Variation) {
@@ -42,7 +78,7 @@ export function App() {
   }
 
   const stop = useCallback(() => setPlaying(false), []);
-  const restart = useCallback(() => setRun(preset.create(params, seed)), [params, seed]);
+  const restart = useCallback(() => setRun(preset.create(params, seed)), [preset, params, seed]);
   const togglePlay = useCallback(() => {
     if (run.finished) { restart(); setPlaying(true); }
     else setPlaying((value) => !value);
@@ -60,29 +96,41 @@ export function App() {
     return () => window.removeEventListener('keydown', shortcut);
   }, [togglePlay]);
 
+  const picker = <PresetPicker selected={preset.id} choose={choose} />;
+  const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={error}
+    change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
+    reset={() => apply(defaults(preset.schema), DEFAULT_SEED)} />;
+
   return <>
-    <header className="app-bar"><div className="brand" aria-label="Satisfying Studio">
-      <div className="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M29 12a12 12 0 1 0 3 8"/><path d="M24 17a6 6 0 1 0 2 4"/><circle cx="20" cy="20" r="1" fill="currentColor" /></svg></div>
-      <div><h1>Satisfying Studio</h1><span>Локальная студия анимации</span></div>
-    </div><button type="button" className="button filled" onClick={() => setExportOpen(true)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4" /></svg> Экспорт</button></header>
+    <header className="app-bar">
+      <div className="app-bar-inner">
+        <div className="brand"><div className="brand-mark"><Icon name="brand" /></div><h1>Satisfying Studio</h1></div>
+        <div className="app-actions">
+          <div className="theme-control icon-button subtle">
+            <Icon name={theme === 'system' ? 'screen' : theme === 'dark' ? 'moon' : 'sun'} />
+            <select aria-label="Тема интерфейса" title={`Тема: ${themes[theme]}`} value={theme} onChange={(event) => setTheme(event.target.value as keyof typeof themes)}>
+              {Object.entries(themes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </div>
+          <button type="button" className="button filled export-button" onClick={() => setExportOpen(true)}><Icon name="download" /> Экспорт</button>
+        </div>
+      </div>
+    </header>
     <main className="studio">
-      <section className="preset-strip" aria-label="Текущий пресет">
-        <div className="preset-art" aria-hidden="true"><i /><i /><i /><i /><b /></div>
-        <div><p className="eyebrow">01 / Ring Escape</p><h2>{preset.name}</h2><p>{preset.description}</p></div>
-        <span className="badge preset-badge">✓ Активный пресет</span>
-      </section>
+      {compact ? <div className="compact-actions">
+        <button type="button" className="button tonal" aria-haspopup="dialog" aria-controls="presets-sheet" onClick={() => setSheet('presets')}><Icon name="layers" /> Пресеты</button>
+        <button type="button" className="button tonal" aria-haspopup="dialog" aria-controls="inspector-sheet" onClick={() => setSheet('inspector')}><Icon name="sliders" /> Настройки</button>
+      </div> : picker}
       <div className="editor">
-        <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={preset.statusLabel}
+        <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={preset.statusLabel} seedKey={preset.id} title={preset.name}
           setSeed={(value) => { if (value !== seed) apply(params, value); }} togglePlay={togglePlay} restart={restart} stopped={stop} />
-        <Inspector preset={preset} params={params} locked={locked} error={error} change={(key, value) => apply({ ...params, [key]: value })}
-          toggleLock={(key) => setLocked((previous) => {
-            const next = new Set(previous);
-            if (next.has(key)) next.delete(key); else next.add(key);
-            return next;
-          })} randomize={randomize} reset={() => apply(initial, DEFAULT_SEED)} />
+        {!compact && inspector}
       </div>
     </main>
+    {compact && <>
+      <Sheet id="presets-sheet" title="Выбор сцены" open={sheet === 'presets'} close={() => setSheet(null)}>{picker}</Sheet>
+      <Sheet id="inspector-sheet" title="Настройки сцены" open={sheet === 'inspector'} close={() => setSheet(null)}>{inspector}</Sheet>
+    </>}
     {exportOpen && <ExportDialog preset={preset} run={run} params={params} seed={seed} close={() => setExportOpen(false)} />}
   </>;
 }
