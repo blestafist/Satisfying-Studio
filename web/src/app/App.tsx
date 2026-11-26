@@ -70,10 +70,20 @@ export function App() {
     });
   }
 
+  function applySeed(nextSeed: number) {
+    const baseParams = Object.fromEntries(Object.entries(preset.schema).map(([key, field]) => [
+      key, locked.has(key) ? params[key]! : field.initial,
+    ]));
+    const generated = vary(preset, baseParams, locked, nextSeed, 'all');
+    if (generated) apply(generated, nextSeed);
+    else setError('Не нашлось совместимой конфигурации для этого seed. Попробуйте снять часть блокировок.');
+  }
+
   function randomize(scope: Variation) {
     if (scope === 'trajectory') { apply(params, randomSeed()); return; }
-    const next = vary(preset, params, locked, randomSeed(), scope);
-    if (next) apply(next);
+    const nextSeed = randomSeed();
+    const next = vary(preset, params, locked, nextSeed, scope);
+    if (next) apply(next, scope === 'all' ? nextSeed : seed);
     else setError('Не нашлось совместимой вариации. Попробуйте снять часть блокировок.');
   }
 
@@ -123,7 +133,7 @@ export function App() {
       </div> : picker}
       <div className="editor">
         <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={preset.statusLabel} seedKey={preset.id} title={preset.name}
-          setSeed={(value) => { if (value !== seed) apply(params, value); }} togglePlay={togglePlay} restart={restart} stopped={stop} />
+          setSeed={(value) => { if (value !== seed) applySeed(value); }} togglePlay={togglePlay} restart={restart} stopped={stop} />
         {!compact && inspector}
       </div>
     </main>

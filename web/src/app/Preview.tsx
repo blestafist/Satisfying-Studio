@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createClock, TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Run } from '../simulation/preset';
-import { parseSeed } from '../simulation/seed';
+import { parseSeed, randomSeed } from '../simulation/seed';
 import { MP4_PROFILE as FRAME } from '../media/profile';
 import { Icon } from '../ui/Icon';
 
@@ -26,6 +26,8 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => v
     <label htmlFor="scene-seed">Seed</label>
     <input id="scene-seed" type="text" value={draft} inputMode="numeric" maxLength={10} aria-invalid={invalid} aria-describedby={invalid ? 'seed-error' : undefined}
       onChange={(e) => { setDraft(e.target.value); setInvalid(false); }} onBlur={apply} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    <button type="button" className="icon-button subtle" aria-label="Случайный seed" title="Случайный seed"
+      onClick={() => { const next = randomSeed(); setDraft(String(next)); setInvalid(false); change(next); }}><Icon name="shuffle" /></button>
     {invalid && <p id="seed-error" role="alert">Введите целое число от 0 до 4294967295.</p>}
   </div>;
 }

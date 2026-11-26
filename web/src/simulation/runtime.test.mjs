@@ -27,6 +27,7 @@ test('fixed steps give the same world at 30, 60 and 120 FPS; reset discards hidd
   assert.deepEqual(snapshots[0], snapshots[1]);
   assert.deepEqual(snapshots[1], snapshots[2]);
   assert.notDeepEqual(createWorld(base, 1).balls, createWorld(base, 2).balls);
+  assert.notDeepEqual(createWorld({ ...base, spread: 0, vx: 0, vy: 0 }, 1).balls, createWorld({ ...base, spread: 0, vx: 0, vy: 0 }, 2).balls);
 });
 
 test('counts a complete outward traversal once, even when the ring stays active', () => {
@@ -95,6 +96,32 @@ test('clears the first ring before bouncing off a second ring with an opposite g
   assert.equal(world.rings[1].cleared, false);
 });
 
+test('reverses remaining ring speeds on odd passes and restores them on even passes', () => {
+  const cfg = { ...straight, count: 3, spin: 40, spread: 10, offset: 0, direction: 'reverse' };
+  const world = createWorld(cfg, 17);
+  const initial = world.rings.map((ring) => ring.speed);
+  while (world.cleared === 0 && !world.finished) world.step();
+  assert.equal(world.cleared, 1);
+  assert.deepEqual(world.rings.map((ring) => ring.speed), initial.map((speed) => -speed));
+  while (world.cleared === 1 && !world.finished) world.step();
+  assert.equal(world.cleared, 2);
+  assert.deepEqual(world.rings.map((ring) => ring.speed), initial);
+
+  const kept = createWorld({ ...cfg, direction: 'same' }, 17);
+  while (kept.cleared === 0 && !kept.finished) kept.step();
+  assert.deepEqual(kept.rings.map((ring) => ring.speed), initial);
+});
+
+test('interpolates ring speeds smoothly from inner to outer via spinDelta', () => {
+  const cfg = { ...straight, count: 4, spin: -60, spinDelta: 45, spread: 0 };
+  const world = createWorld(cfg, 17);
+  const speedsDeg = world.rings.map((ring) => Math.round(ring.speed * 180 / Math.PI));
+  assert.deepEqual(speedsDeg, [-60, -45, -30, -15]);
+
+  const single = createWorld({ ...cfg, count: 1 }, 17);
+  assert.equal(Math.round(single.rings[0].speed * 180 / Math.PI), -60);
+});
+
 test('default scene reveals several rings without clearing the whole spiral immediately', () => {
   assert.equal(preset.validate(base), null);
   for (const seed of [42017, 1, 2, 123, 4294967295]) {
@@ -118,7 +145,10 @@ test('validation and deterministic randomization preserve locks and live-only sc
   const mixed = vary(preset, base, locks, 19, 'all');
   assert.ok(mixed);
   assert.equal(mixed.inner, base.inner);
+  assert.notEqual(mixed.background, base.background);
+  assert.notEqual(mixed.ballColor, base.ballColor);
   assert.deepEqual(mixed, vary(preset, base, locks, 19, 'all'));
+  for (let s = 0; s < 50; s++) assert.ok(vary(preset, base, new Set(), s, 'all'));
   const visual = vary(preset, base, locks, 19, 'visual');
   assert.ok(visual);
   assert.equal(visual.glow, base.glow);

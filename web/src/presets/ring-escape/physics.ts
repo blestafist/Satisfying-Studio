@@ -47,23 +47,31 @@ export function collide(ball: Ball, ring: Ring, gap: number, thickness: number, 
 export function createWorld(p: RingParameters, seed: number) {
   const random = seededRandom(seed);
   const spread = seededRandom(seed ^ 0x9e3779b9);
-  const rings: Ring[] = Array.from({ length: p.count }, (_, i) => ({
-    radius: p.inner + (p.outer - p.inner) * i / Math.max(1, p.count - 1),
-    angle: (p.phase + p.offset * i) * DEG,
-    speed: (p.spin + (spread() * 2 - 1) * p.spread) * DEG * (p.direction === 'alternate' && i % 2 ? -1 : 1),
-    cleared: false, removedAt: null,
-  }));
+  const rings: Ring[] = Array.from({ length: p.count }, (_, i) => {
+    const fraction = i / Math.max(1, p.count - 1);
+    return {
+      radius: p.inner + (p.outer - p.inner) * fraction,
+      angle: (p.phase + p.offset * i) * DEG,
+      speed: (p.spin + p.spinDelta * fraction + (spread() * 2 - 1) * p.spread) * DEG * (p.direction === 'alternate' && i % 2 ? -1 : 1),
+      cleared: false, removedAt: null,
+    };
+  });
+  const thickness = contactRadius(p);
+  const margin = Math.max(0, p.inner - thickness - Math.hypot(p.x, p.y) - (p.balls > 1 ? p.radius : 0));
+  const ballSeed = seededRandom(seed ^ 0x517cc1b7);
+  const spawnPhase = ballSeed() * TAU;
   const balls: Ball[] = Array.from({ length: p.balls }, (_, i) => {
     const angle = (random() - 0.5) * 0.32;
-    const spawn = i * TAU / p.balls;
-    const x = p.x + (p.balls > 1 ? Math.cos(spawn) * p.radius : 0);
-    const y = p.y + (p.balls > 1 ? Math.sin(spawn) * p.radius : 0);
+    const jitter = p.vx === 0 && p.vy === 0 ? ballSeed() * Math.min(2, margin * 0.25) : 0;
+    const jitterAngle = ballSeed() * TAU;
+    const spawn = spawnPhase + i * TAU / p.balls;
+    const x = p.x + Math.cos(jitterAngle) * jitter + (p.balls > 1 ? Math.cos(spawn) * p.radius : 0);
+    const y = p.y + Math.sin(jitterAngle) * jitter + (p.balls > 1 ? Math.sin(spawn) * p.radius : 0);
     const ball = { x, y, vx: p.vx * Math.cos(angle) - p.vy * Math.sin(angle), vy: p.vx * Math.sin(angle) + p.vy * Math.cos(angle), passages: rings.map(() => 0), trail: [{ x, y }] };
     limit(ball, p.cap);
     return ball;
   });
   const gap = p.gap * DEG / 2;
-  const thickness = contactRadius(p);
   const rimSpeed = Math.max(...rings.map((ring) => Math.abs(ring.speed * ring.radius)));
   // Even at the speed limit a microstep covers < 40% of the collision envelope.
   const substeps = Math.ceil((p.cap + rimSpeed) * STEP / (0.4 * thickness));
@@ -100,6 +108,7 @@ export function createWorld(p: RingParameters, seed: number) {
             ring.cleared = true;
             world.cleared++;
             if (p.outcome !== 'keep') ring.removedAt = world.tick;
+            if (p.direction === 'reverse') for (const other of rings) other.speed = -other.speed;
           }
           if (i === rings.length - 1) world.finished = true;
         }
