@@ -1,0 +1,10 @@
+/web/node_modules/
+/web/dist/
+/web/playwright-report/
+/web/test-results/
+/server/studio
+.env
+.env.*
+!.env.example
+*.mp4
+*.webm

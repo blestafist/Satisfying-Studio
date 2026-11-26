@@ -1,0 +1,31 @@
+name: Verify container
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start
+        run: docker compose up --build -d
+      - name: Check HTTP and production assets
+        run: |
+          base=http://127.0.0.1:8080
+          test "$(curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz")" = ok
+          html=$(curl -fsS "$base/")
+          grep -F '<title>Satisfying Studio</title>' <<< "$html"
+          script=$(grep -oE '/assets/[^" ]+\.js' <<< "$html")
+          curl -fsSI "$base$script" | grep -i '^content-type: text/javascript'
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Stop container
+        if: always()
+        run: docker compose down
