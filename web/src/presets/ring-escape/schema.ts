@@ -1,0 +1,51 @@
+import type { Parameters, Schema } from '../../simulation/preset.ts';
+
+const number = (group: string, label: string, initial: number, min: number, max: number, step: number, unit?: string, vary?: readonly [number, number]) =>
+  ({ kind: 'number', mode: 'reset', group, label, initial, min, max, step, unit, vary }) as const;
+const rings = 'Кольца', rotation = 'Вращение', ball = 'Шарики', motion = 'Движение', color = 'Цвет и свет';
+
+export const schema = {
+  count: number(rings, 'Количество колец', 26, 1, 32, 1, undefined, [16, 28]),
+  gap: number(rings, 'Ширина проёма', 42, 15, 120, 1, '°', [36, 64]),
+  inner: number(rings, 'Внутренний радиус', 45, 32, 124, 1, 'ед.', [43, 70]),
+  outer: number(rings, 'Внешний радиус', 292, 160, 306, 1, 'ед.', [269, 302]),
+  thickness: number(rings, 'Толщина дуги', 5, 2, 9, 1, 'ед.', [3, 5]),
+  outcome: { kind: 'choice', mode: 'reset', group: rings, label: 'После прохода', initial: 'shrink', options: { shrink: 'Сжать дугу', remove: 'Убрать кольцо', keep: 'Оставить кольцо' } },
+  spin: number(rotation, 'Скорость вращения', 34, -180, 180, 1, '°/с', [20, 56]),
+  spread: number(rotation, 'Разброс скорости', 9, 0, 30, 1, '°/с', [0, 11]),
+  phase: number(rotation, 'Угол первого проёма', 35, -180, 180, 1, '°', [-180, 180]),
+  offset: number(rotation, 'Смещение проёмов', 11, -90, 90, 1, '°', [7, 16]),
+  direction: { kind: 'choice', mode: 'reset', group: rotation, label: 'Направление', initial: 'same', options: { same: 'Общее', alternate: 'Чередовать' } },
+  balls: number(ball, 'Количество шариков', 1, 1, 5, 1),
+  radius: number(ball, 'Радиус шарика', 8, 3, 17, 1, 'ед.', [5, 9]),
+  x: number(ball, 'Позиция X', 0, -70, 70, 1, 'ед.'),
+  y: number(ball, 'Позиция Y', 0, -70, 70, 1, 'ед.'),
+  vx: number(ball, 'Начальная скорость X', 102, -400, 400, 1, 'ед./с', [-240, 240]),
+  vy: number(ball, 'Начальная скорость Y', -118, -400, 400, 1, 'ед./с', [-220, -60]),
+  gx: number(motion, 'Гравитация X', 0, -1200, 1200, 10, 'ед./с²'),
+  gy: number(motion, 'Гравитация Y', 430, -1200, 1200, 10, 'ед./с²', [300, 610]),
+  bounce: number(motion, 'Упругость', 0.98, 0.5, 1, 0.01, undefined, [0.91, 1]),
+  drag: number(motion, 'Затухание', 0, 0, 2, 0.05, '1/с'),
+  cap: number(motion, 'Предел скорости', 950, 200, 1600, 10, 'ед./с'),
+  boost: number(motion, 'Ускорение при ударе', 12, 0, 100, 1, 'ед./с'),
+  palette: { kind: 'choice', mode: 'live', group: color, label: 'Палитра', initial: 'spectrum', options: { spectrum: 'Спектр', dusk: 'Сумерки', mint: 'Аквамарин', heat: 'Жар' } },
+  background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#100a23' },
+  ballColor: { kind: 'color', mode: 'live', group: color, label: 'Цвет шарика', initial: '#fff5ff' },
+  trail: { ...number(color, 'Длина следа', 18, 0, 42, 1, undefined, [6, 34]), mode: 'live' },
+  glow: { ...number(color, 'Свечение', 12, 0, 30, 1, undefined, [4, 22]), mode: 'live' },
+} satisfies Schema;
+
+export type RingParameters = Parameters<typeof schema>;
+
+export function validate(p: RingParameters) {
+  if (p.outer <= p.inner || (p.count > 1 && (p.outer - p.inner) / (p.count - 1) <= p.thickness + 1)) {
+    return 'Кольца перекрываются. Уменьшите количество или толщину либо разнесите радиусы.';
+  }
+  if (p.inner * Math.sin(p.gap * Math.PI / 360) <= p.radius + p.thickness / 2) {
+    return 'Шарик не пройдёт через проём. Увеличьте угол или уменьшите шарик.';
+  }
+  if (Math.hypot(p.x, p.y) + (p.balls > 1 ? p.radius : 0) + p.radius + p.thickness / 2 >= p.inner) {
+    return 'Начальная позиция должна оставлять шарики внутри первого кольца.';
+  }
+  return null;
+}
