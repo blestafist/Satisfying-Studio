@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MP4_PROFILE } from '../media/profile';
+import { AUTO_TAIL_SECONDS, MP4_PROFILE, measureAutoFrames } from '../media/profile';
 import { TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Preset, Run } from '../simulation/preset';
 import { drawFrame } from './Preview';
 import { Icon } from '../ui/Icon';
 
 type Format = 'mp4' | 'png';
+type DurationMode = 'fixed' | 'auto';
 type Job = { label: string; progress?: number };
 
 function Download({ file, filename }: { file: Blob; filename: string }) {
@@ -39,6 +40,7 @@ export function ExportDialog({ preset, run, params, seed, close }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
   const [format, setFormat] = useState<Format>('mp4');
+  const [durationMode, setDurationMode] = useState<DurationMode>('fixed');
   const [duration, setDuration] = useState('10');
   const [job, setJob] = useState<Job | null>(null);
   const [file, setFile] = useState<Blob | null>(null);
@@ -68,7 +70,7 @@ export function ExportDialog({ preset, run, params, seed, close }: {
     if (active.current) return;
     clearFeedback();
     const seconds = Number(duration);
-    if (format === 'mp4' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
+    if (format === 'mp4' && durationMode === 'fixed' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
       setError(true); setMessage(`Введите целое число от ${minDuration} до ${maxDuration} секунд.`); return;
     }
 
@@ -82,6 +84,7 @@ export function ExportDialog({ preset, run, params, seed, close }: {
         const png = await exportPng(run, params);
         signal.throwIfAborted();
         setFile(png);
+        setMessage('Файл готов к скачиванию.');
       } else {
         const { checkMp4Support, exportMp4 } = await import('../media/mp4');
         signal.throwIfAborted();
@@ -92,10 +95,13 @@ export function ExportDialog({ preset, run, params, seed, close }: {
           return;
         }
         const snapshot = { ...params };
+        const auto = durationMode === 'auto' ? measureAutoFrames(preset, snapshot, seed, fps) : null;
         const scene = preset.create(snapshot, seed);
         let shownPercent = -1;
         const mp4 = await exportMp4({
-          duration: seconds, signal,
+          duration: auto ? undefined : seconds,
+          frameCount: auto?.frames,
+          signal,
           draw(ctx, frame) {
             const target = Math.floor(frame * TICKS_PER_SECOND / fps);
             while (scene.tick < target && !scene.finished) scene.step();
@@ -110,8 +116,11 @@ export function ExportDialog({ preset, run, params, seed, close }: {
         });
         signal.throwIfAborted();
         setFile(mp4);
+        if (auto && !auto.finished) setMessage(`Сцена не завершилась за ${maxDuration} с — ролик остановлен по лимиту.`);
+        else if (auto && auto.hitLimit) setMessage(`Файл готов (${maxDuration}.0 с — достигнут предел длительности).`);
+        else if (auto) setMessage(`Файл готов к скачиванию (${(auto.frames / fps).toFixed(2)} с).`);
+        else setMessage('Файл готов к скачиванию.');
       }
-      setMessage('Файл готов к скачиванию.');
     } catch (cause) {
       if (signal.aborted) setMessage('Экспорт отменён.');
       else {
@@ -134,9 +143,19 @@ export function ExportDialog({ preset, run, params, seed, close }: {
     </div>
     <p className="export-copy"><strong>{width} × {height} · 9:16</strong>{format === 'mp4' && ` · ${fps} FPS · без звука`}</p>
     <p className="export-copy">{format === 'mp4' ? 'Ролик строится с начала по текущим настройкам и seed. Предпросмотр не перематывается.' : 'Снимок текущего кадра, без интерфейса и водяных знаков.'}</p>
-    {format === 'mp4' && <label className="export-duration">Длительность, с
-      <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
-    </label>}
+    {format === 'mp4' && <>
+      <div className="export-mode connected" role="group" aria-label="Длительность ролика">
+        <button type="button" className="button tonal" aria-pressed={durationMode === 'fixed'} disabled={!!job}
+          onClick={() => { if (durationMode !== 'fixed') { setDurationMode('fixed'); clearFeedback(); } }}>
+          {durationMode === 'fixed' && <Icon name="check" />}Задать время</button>
+        <button type="button" className="button tonal" aria-pressed={durationMode === 'auto'} disabled={!!job}
+          onClick={() => { if (durationMode !== 'auto') { setDurationMode('auto'); clearFeedback(); } }}>
+          {durationMode === 'auto' && <Icon name="check" />}До финала + {AUTO_TAIL_SECONDS} с</button>
+      </div>
+      {durationMode === 'fixed' ? <label className="export-duration">Длительность, с
+        <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
+      </label> : <p className="export-copy">С начала до выхода из последнего кольца (или финала) + {AUTO_TAIL_SECONDS} с, максимум {maxDuration} с.</p>}
+    </>}
     {job && <div className="export-progress">
       <div className="export-progress-label"><p role="status">{job.label}</p>{job.progress !== undefined && <span aria-hidden="true">{job.progress}%</span>}</div>
       <div className="progress-track">

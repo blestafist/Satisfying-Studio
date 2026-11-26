@@ -8,7 +8,8 @@ const MAX_BYTES = 16 * 1024 * 1024
 
 type ExportOptions = {
   draw: (context: CanvasRenderingContext2D, frame: number) => void
-  duration: number
+  duration?: number
+  frameCount?: number
   signal: AbortSignal
   onProgress: (fraction: number) => void
 }
@@ -24,11 +25,22 @@ export async function checkMp4Support(signal = new AbortController().signal): Pr
   }
 }
 
-export async function exportMp4({ draw, duration, signal, onProgress }: ExportOptions): Promise<Blob> {
-  if (!Number.isInteger(duration) || duration < MP4_PROFILE.minDuration || duration > MP4_PROFILE.maxDuration) {
-    throw new RangeError(`MP4 duration must be an integer from ${MP4_PROFILE.minDuration} to ${MP4_PROFILE.maxDuration} seconds.`)
+export async function exportMp4({ draw, duration, frameCount, signal, onProgress }: ExportOptions): Promise<Blob> {
+  const minFrames = MP4_PROFILE.minDuration * MP4_PROFILE.fps
+  const maxFrames = MP4_PROFILE.maxDuration * MP4_PROFILE.fps
+  let frames: number
+  if (frameCount !== undefined) {
+    if (!Number.isInteger(frameCount) || frameCount < minFrames || frameCount > maxFrames) {
+      throw new RangeError(`MP4 frameCount must be an integer from ${minFrames} to ${maxFrames}.`)
+    }
+    frames = frameCount
+  } else {
+    if (duration === undefined || !Number.isInteger(duration) || duration < MP4_PROFILE.minDuration || duration > MP4_PROFILE.maxDuration) {
+      throw new RangeError(`MP4 duration must be an integer from ${MP4_PROFILE.minDuration} to ${MP4_PROFILE.maxDuration} seconds.`)
+    }
+    frames = duration * MP4_PROFILE.fps
   }
-  const buffer = await encode(duration * MP4_PROFILE.fps, draw, signal, onProgress)
+  const buffer = await encode(frames, draw, signal, onProgress)
   signal.throwIfAborted()
   return new Blob([buffer], { type: MP4_PROFILE.mimeType })
 }

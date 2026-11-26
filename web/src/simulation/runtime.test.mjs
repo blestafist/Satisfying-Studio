@@ -6,6 +6,7 @@ import { presets } from './registry.ts';
 import { parseSeed } from './seed.ts';
 import { vary } from './variation.ts';
 import { collide, createWorld } from '../presets/ring-escape/physics.ts';
+import { MP4_PROFILE, measureAutoFrames } from '../media/profile.ts';
 
 const [preset] = presets;
 const base = defaults(preset.schema);
@@ -153,4 +154,23 @@ test('validation and deterministic randomization preserve locks and live-only sc
   assert.ok(visual);
   assert.equal(visual.glow, base.glow);
   for (const key of Object.keys(base)) if (preset.schema[key].mode === 'reset') assert.equal(visual[key], base[key]);
+});
+
+test('measureAutoFrames stops 0.5 s after the final escape and clamps within MP4 bounds', () => {
+  const auto = measureAutoFrames(preset, base, 42017);
+  assert.equal(auto.finished, true);
+  assert.equal(auto.hitLimit, false);
+  const world = createWorld(base, 42017);
+  while (!world.finished) world.step();
+  const exitFrame = Math.ceil(world.tick * MP4_PROFILE.fps / TICKS_PER_SECOND);
+  assert.equal(auto.frames, exitFrame + 1 + 15);
+
+  const fast = measureAutoFrames(preset, straight, 17);
+  assert.equal(fast.finished, true);
+  assert.equal(fast.frames, MP4_PROFILE.minDuration * MP4_PROFILE.fps);
+
+  const stuck = measureAutoFrames(preset, { ...straight, vx: 0, vy: 0 }, 17);
+  assert.equal(stuck.finished, false);
+  assert.equal(stuck.hitLimit, true);
+  assert.equal(stuck.frames, MP4_PROFILE.maxDuration * MP4_PROFILE.fps);
 });
