@@ -10,6 +10,7 @@ export type Parameters<S extends Schema = Schema> = { -readonly [K in keyof S]: 
 export type Run = {
   readonly tick: number;
   readonly finished: boolean;
+  readonly resultLabel?: string | undefined;
   readonly status: readonly [number, number];
   step(): void;
   draw(ctx: CanvasRenderingContext2D, visual: Parameters, frameTick?: number): void;
