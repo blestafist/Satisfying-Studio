@@ -5,16 +5,16 @@ const number = (group: string, label: string, initial: number, min: number, max:
 const rings = 'Кольца', rotation = 'Вращение', ball = 'Шарики', motion = 'Движение', color = 'Цвет и свет';
 
 export const schema = {
-  count: number(rings, 'Количество колец', 26, 1, 32, 1, undefined, [16, 28]),
-  gap: number(rings, 'Ширина проёма', 52, 15, 120, 1, '°', [36, 64]),
+  count: number(rings, 'Количество колец', 12, 1, 32, 1, undefined, [8, 14]),
+  gap: number(rings, 'Ширина проёма', 50, 15, 120, 1, '°', [36, 64]),
   inner: number(rings, 'Внутренний радиус', 45, 32, 124, 1, 'ед.', [43, 70]),
   outer: number(rings, 'Внешний радиус', 292, 160, 306, 1, 'ед.', [269, 302]),
   thickness: number(rings, 'Толщина дуги', 5, 2, 9, 1, 'ед.', [3, 5]),
   outcome: { kind: 'choice', mode: 'reset', group: rings, label: 'После прохода', initial: 'shrink', options: { shrink: 'Сжать дугу', remove: 'Убрать кольцо', keep: 'Оставить кольцо' } },
-  spin: number(rotation, 'Скорость вращения', 34, -180, 180, 1, '°/с', [20, 56]),
+  spin: number(rotation, 'Скорость вращения', 38, -180, 180, 1, '°/с', [20, 56]),
   spread: number(rotation, 'Разброс скорости', 1, 0, 30, 1, '°/с', [0, 11]),
   phase: number(rotation, 'Угол первого проёма', -35, -180, 180, 1, '°', [-180, 180]),
-  offset: number(rotation, 'Смещение проёмов', 7, -90, 90, 1, '°', [7, 16]),
+  offset: number(rotation, 'Смещение проёмов', 15, -90, 90, 1, '°', [7, 16]),
   direction: { kind: 'choice', mode: 'reset', group: rotation, label: 'Направление', initial: 'same', options: { same: 'Общее', alternate: 'Чередовать' } },
   balls: number(ball, 'Количество шариков', 1, 1, 5, 1),
   radius: number(ball, 'Радиус шарика', 8, 3, 17, 1, 'ед.', [5, 9]),
@@ -37,14 +37,22 @@ export const schema = {
 
 export type RingParameters = Parameters<typeof schema>;
 
+export function contactRadius(p: Pick<RingParameters, 'radius' | 'thickness'>) {
+  return p.radius + p.thickness / 2;
+}
+
 export function validate(p: RingParameters) {
-  if (p.outer <= p.inner || (p.count > 1 && (p.outer - p.inner) / (p.count - 1) <= p.thickness + 1)) {
-    return 'Кольца перекрываются. Уменьшите количество или толщину либо разнесите радиусы.';
+  if (p.outer <= p.inner) return 'Внешний радиус должен быть больше внутреннего.';
+  const contact = contactRadius(p);
+  // A ball must fully clear one ring before reaching the next ring's solid face.
+  const minStep = 2 * contact + 1;
+  if (p.count > 1 && p.outer - p.inner < (p.count - 1) * minStep) {
+    return `Шарику тесно между кольцами: нужен шаг от ${minStep} ед. Уменьшите число колец, радиус шарика или толщину дуги либо разнесите кольца.`;
   }
-  if (p.inner * Math.sin(p.gap * Math.PI / 360) <= p.radius + p.thickness / 2) {
+  if (p.inner * Math.sin(p.gap * Math.PI / 360) <= contact) {
     return 'Шарик не пройдёт через проём. Увеличьте угол или уменьшите шарик.';
   }
-  if (Math.hypot(p.x, p.y) + (p.balls > 1 ? p.radius : 0) + p.radius + p.thickness / 2 >= p.inner) {
+  if (Math.hypot(p.x, p.y) + (p.balls > 1 ? p.radius : 0) + contact >= p.inner) {
     return 'Начальная позиция должна оставлять шарики внутри первого кольца.';
   }
   return null;

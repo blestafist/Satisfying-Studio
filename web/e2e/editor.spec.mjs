@@ -21,14 +21,18 @@ test('edits a paused ring scene and preserves a locked field', async ({ page }) 
   await count.fill('0');
   await count.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Количество колец');
-  await expect(count).toHaveValue('26');
-  await count.fill('20');
+  await expect(count).toHaveValue('12');
+  await count.fill('26');
+  await count.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Шарику тесно между кольцами');
+  await expect(count).toHaveValue('12');
+  await count.fill('10');
   await count.press('Enter');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(count).toHaveValue('20');
+  await expect(count).toHaveValue('10');
   await page.getByRole('button', { name: 'Блокировка: Количество колец' }).click();
   await page.getByRole('button', { name: 'Вариация' }).click();
-  await expect(count).toHaveValue('20');
+  await expect(count).toHaveValue('10');
 
   await page.getByRole('button', { name: 'Играть' }).click();
   await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible();

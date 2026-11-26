@@ -1,5 +1,6 @@
 import { STEP } from '../../simulation/clock.ts';
 import { seededRandom } from '../../simulation/seed.ts';
+import { contactRadius } from './schema.ts';
 import type { RingParameters } from './schema.ts';
 
 export const TAU = Math.PI * 2;
@@ -62,7 +63,7 @@ export function createWorld(p: RingParameters, seed: number) {
     return ball;
   });
   const gap = p.gap * DEG / 2;
-  const thickness = p.radius + p.thickness / 2;
+  const thickness = contactRadius(p);
   const rimSpeed = Math.max(...rings.map((ring) => Math.abs(ring.speed * ring.radius)));
   // Even at the speed limit a microstep covers < 40% of the collision envelope.
   const substeps = Math.ceil((p.cap + rimSpeed) * STEP / (0.4 * thickness));
