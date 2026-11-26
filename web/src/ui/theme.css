@@ -1,11 +1,22 @@
 :root {
   color-scheme: dark;
-  --md-sys-color-surface: #151218;
-  --md-sys-color-surface-container: #231e2a;
-  --md-sys-color-on-surface: #eee7f1;
-  --md-sys-color-on-surface-variant: #cdc2d2;
-  --md-sys-color-primary-container: #4e376f;
-  --md-sys-color-on-primary-container: #f1dfff;
+  --md-sys-color-surface: #14111b;
+  --md-sys-color-surface-container-low: #191622;
+  --md-sys-color-surface-container: #221e2d;
+  --md-sys-color-surface-container-high: #2d2739;
+  --md-sys-color-on-surface: #f3edf8;
+  --md-sys-color-on-surface-variant: #c9bed7;
+  --md-sys-color-primary: #d7b9ff;
+  --md-sys-color-on-primary: #311653;
+  --md-sys-color-primary-container: #493267;
+  --md-sys-color-on-primary-container: #f0dfff;
+  --md-sys-color-secondary-container: #382b4e;
+  --md-sys-color-tertiary: #9ae6df;
+  --md-sys-color-outline: #8d819d;
+  --md-sys-color-outline-variant: #483e55;
+  --md-sys-color-error: #ffb4aa;
+  --md-sys-color-error-container: #472628;
+  --md-sys-color-scrim: rgb(7 4 12 / .73);
   --md-sys-shape-corner-extra-large: 1.75rem;
 
   background: var(--md-sys-color-surface);
@@ -17,4 +28,9 @@
 
 * { box-sizing: border-box; }
 
-body { margin: 0; }
+body { margin: 0; min-inline-size: 0; }
+button, input, select { font: inherit; }
+button, select { cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 2px solid var(--md-sys-color-tertiary); outline-offset: 3px; }
+a { color: var(--md-sys-color-primary); }

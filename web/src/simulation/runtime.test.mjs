@@ -72,6 +72,18 @@ test('maximum-speed microsteps prevent tunneling at minimum thickness', () => {
   assert.equal(world.cleared, 0);
 });
 
+test('default scene reveals several rings without clearing the whole spiral immediately', () => {
+  assert.equal(preset.validate(base), null);
+  for (const seed of [42017, 1, 2, 123, 4294967295]) {
+    const world = createWorld(base, seed);
+    for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) world.step();
+    assert.ok(world.cleared > 0 && world.cleared < base.count, `seed ${seed} cleared ${world.cleared} rings`);
+  }
+  const world = createWorld(base, 42017);
+  for (let i = 0; i < 30 * TICKS_PER_SECOND && !world.finished; i++) world.step();
+  assert.ok(world.finished);
+});
+
 test('validation and deterministic randomization preserve locks and live-only scope', () => {
   assert.equal(parseSeed(' 00042 '), 42);
   assert.equal(parseSeed('4294967296'), null);

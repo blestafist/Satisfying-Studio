@@ -1,0 +1,134 @@
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test.use({ reducedMotion: 'reduce' });
+
+test('edits a paused ring scene and preserves a locked field', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  const canvas = page.locator('canvas');
+  const frame = () => canvas.evaluate((element) => element.toDataURL());
+  await expect(canvas).toBeVisible();
+  const initial = await frame();
+  await page.getByRole('button', { name: 'Один шаг' }).click();
+  expect(await frame()).not.toBe(initial);
+  await page.getByRole('button', { name: 'Сначала' }).click();
+  expect(await frame()).toBe(initial);
+
+  const count = page.getByRole('textbox', { name: 'Количество колец' });
+  await count.fill('0');
+  await count.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Количество колец');
+  await expect(count).toHaveValue('26');
+  await count.fill('20');
+  await count.press('Enter');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(count).toHaveValue('20');
+  await page.getByRole('button', { name: 'Блокировка: Количество колец' }).click();
+  await page.getByRole('button', { name: 'Вариация' }).click();
+  await expect(count).toHaveValue('20');
+
+  await page.getByRole('button', { name: 'Играть' }).click();
+  await expect(page.getByRole('button', { name: 'Пауза' })).toBeVisible();
+  await expect.poll(() => page.locator('.telemetry').textContent()).not.toContain('0.00 с');
+  await page.getByRole('button', { name: 'Пауза' }).click();
+  const time = await page.locator('.telemetry').textContent();
+  await page.getByText('Цвет и свет', { exact: true }).click();
+  await page.getByLabel('Палитра', { exact: true }).selectOption('mint');
+  await expect(page.locator('.telemetry')).toHaveText(time);
+  expect(errors).toEqual([]);
+});
+
+test('keeps canvas and transport visible without page overflow at 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  await expect(page.locator('canvas')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Играть' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test('downloads a PNG of the current canvas and returns focus on close', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Один шаг' }).click();
+  const canvas = page.locator('canvas');
+  const source = await canvas.evaluate((element) => element.toDataURL());
+  const exportButton = page.getByRole('button', { name: 'Экспорт', exact: true });
+  await exportButton.click();
+  const dialog = page.getByRole('dialog', { name: 'Экспорт' });
+  await dialog.getByRole('button', { name: 'PNG', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Сформировать PNG' }).click();
+  const downloaded = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Скачать PNG' }).click();
+  const png = await downloaded;
+  expect(png.suggestedFilename()).toBe('ring-escape-42017.png');
+  const exported = (await readFile(await png.path())).toString('base64');
+  const sameFrame = await page.evaluate(async ([sourceUrl, file]) => {
+    async function pixels(url) {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (image.width !== 720 || image.height !== 1280) throw new Error('Unexpected PNG dimensions');
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    }
+    const [a, b] = await Promise.all([pixels(sourceUrl), pixels(`data:image/png;base64,${file}`)]);
+    return a.every((channel, index) => channel === b[index]);
+  }, [source, exported]);
+  expect(sameFrame).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(exportButton).toBeFocused();
+});
+
+test('exports actual H.264 from the start without changing the preview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Один шаг' }).click();
+  const frame = () => page.locator('canvas').evaluate((element) => element.toDataURL());
+  const before = await frame();
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const duration = dialog.getByRole('textbox', { name: 'Длительность, с' });
+  await duration.fill('0');
+  const submit = dialog.getByRole('button', { name: 'Сформировать MP4' });
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText('от 1 до 15');
+  await duration.fill('15');
+  await submit.click();
+  await dialog.getByRole('button', { name: 'Отменить' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Экспорт отменён.');
+  await expect(dialog.getByRole('link', { name: 'Скачать MP4' })).toHaveCount(0);
+  await duration.fill('10');
+  await submit.click();
+  const downloaded = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Скачать MP4' }).click();
+  const mp4 = await downloaded;
+  expect(mp4.suggestedFilename()).toBe('ring-escape-42017.mp4');
+  const { streams, format } = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-count_frames', '-show_format', '-show_streams', '-of', 'json', await mp4.path(),
+  ], { encoding: 'utf8' }));
+  expect(format.format_name.split(',')).toContain('mp4');
+  expect(streams).toHaveLength(1);
+  expect(streams[0]).toMatchObject({ codec_name: 'h264', width: 720, height: 1280, avg_frame_rate: '30/1', nb_read_frames: '300' });
+  expect(Number(format.duration)).toBe(10);
+  expect(await frame()).toBe(before);
+});
+
+test('discloses missing H.264 without offering a mislabeled download', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'VideoEncoder', { value: undefined }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const submit = dialog.getByRole('button', { name: 'Сформировать MP4' });
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText('недоступен H.264');
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'PNG', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Сформировать PNG' })).toBeEnabled();
+});

@@ -1,15 +1,7 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output } from 'mediabunny'
+import { MP4_PROFILE } from './profile.ts'
 
-export const MP4_PROFILE = {
-  width: 720,
-  height: 1280,
-  fps: 30,
-  codec: 'avc1.42C01F', // H.264 Constrained Baseline, level 3.1
-  bitrate: 4_000_000,
-  minDuration: 1,
-  maxDuration: 15,
-  mimeType: 'video/mp4',
-} as const
+export { MP4_PROFILE }
 
 // shortcut: buffer only short clips; use a streaming target before raising the limit.
 const MAX_BYTES = 16 * 1024 * 1024
@@ -21,12 +13,13 @@ type ExportOptions = {
   onProgress: (fraction: number) => void
 }
 
-export async function checkMp4Support(): Promise<boolean> {
+export async function checkMp4Support(signal = new AbortController().signal): Promise<boolean> {
   try {
     // Checking the config alone does not prove the browser can allocate an encoder.
-    await encode(1, (context) => context.fillRect(0, 0, 1, 1), new AbortController().signal, () => {})
+    await encode(1, (context) => context.fillRect(0, 0, 1, 1), signal, () => {})
     return true
   } catch {
+    signal.throwIfAborted()
     return false
   }
 }

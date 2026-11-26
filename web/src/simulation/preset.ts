@@ -41,15 +41,15 @@ export function definePreset<S extends Schema>(schema: S, config: Omit<Preset, '
   };
 
   function validate(params: Parameters) {
-      for (const [key, field] of Object.entries(schema)) {
-        const value = params[key];
-        const valid = field.kind === 'number'
-          ? typeof value === 'number' && Number.isFinite(value) && value >= field.min && value <= field.max
-            && Math.abs((value - field.min) / field.step - Math.round((value - field.min) / field.step)) < 1e-7
-          : typeof value === 'string' && (field.kind === 'color' ? /^#[0-9a-f]{6}$/i.test(value) : Object.hasOwn(field.options, value));
-        if (!valid) return `Проверьте параметр «${field.label}».`;
-      }
-      return config.validate(params as Parameters<S>);
+    for (const [key, field] of Object.entries(schema)) {
+      const value = params[key];
+      const valid = field.kind === 'number'
+        ? typeof value === 'number' && Number.isFinite(value) && value >= field.min && value <= field.max
+          && Math.abs((value - field.min) / field.step - Math.round((value - field.min) / field.step)) < 1e-7
+        : typeof value === 'string' && (field.kind === 'color' ? /^#[0-9a-f]{6}$/i.test(value) : Object.hasOwn(field.options, value));
+      if (!valid) return `Проверьте параметр «${field.label}».`;
+    }
+    return config.validate(params as Parameters<S>);
   }
 }
 

@@ -3,7 +3,7 @@ WORKDIR /src/web
 COPY web/package*.json ./
 RUN npm ci
 COPY web/ ./
-RUN npm run typecheck && npm run build
+RUN npm run typecheck && npm test && npm run build
 
 FROM golang:1.26.11-bookworm AS server
 WORKDIR /src/server
