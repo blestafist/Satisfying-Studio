@@ -10,7 +10,7 @@ const base = defaults(traps.schema);
 
 test('Rotating Traps defaults are valid, endless and deterministic', () => {
   assert.equal(traps.validate(base), null);
-  assert.equal(traps.endless, true);
+  assert.equal(traps.endless(base), true);
   const a = traps.create(base, 42017), b = traps.create(base, 42017);
   for (let i = 0; i < 5 * TICKS_PER_SECOND; i++) { a.step(); b.step(); }
   assert.equal(a.finished, false);

@@ -24,7 +24,7 @@ export type Preset = {
   schema: Schema;
   statusLabel: string;
   /** Never finishes: «until finish» export is unavailable. */
-  endless?: boolean;
+  endless?(params: Parameters): boolean;
   validate(params: Parameters): string | null;
   create(params: Parameters, seed: number): Run;
 };

@@ -10,6 +10,9 @@ import { drawNeonRings } from '../presets/neon-rings/render.ts';
 import { schema as trapSchema, validate as validateTraps } from '../presets/rotating-traps/schema.ts';
 import { createWorld as createTraps } from '../presets/rotating-traps/physics.ts';
 import { drawRotatingTraps } from '../presets/rotating-traps/render.ts';
+import { schema as erosionSchema, validate as validateErosion } from '../presets/ring-erosion/schema.ts';
+import { createWorld as createErosion } from '../presets/ring-erosion/physics.ts';
+import { drawRingErosion } from '../presets/ring-erosion/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -62,7 +65,7 @@ export const presets = [definePreset(schema, {
   id: 'rotating-traps', version: 1,
   name: 'Вращающиеся ловушки',
   description: 'Шарики пробираются сквозь проёмы кружащих C-образных дуг.',
-  statusLabel: 'Шариков в ловушках', validate: validateTraps, endless: true,
+  statusLabel: 'Шариков в ловушках', validate: validateTraps, endless: () => true,
   create(params, seed) {
     const world = createTraps(params, seed);
     return {
@@ -71,6 +74,23 @@ export const presets = [definePreset(schema, {
       get status() { return [world.inside, world.balls.length] as const; },
       step: world.step,
       draw(ctx, visual) { drawRotatingTraps(ctx, world, params, visual); },
+    };
+  },
+}), definePreset(erosionSchema, {
+  id: 'ring-erosion', version: 1,
+  name: 'Эрозия колец',
+  description: 'Светящиеся объекты прожигают тонкие кольца сегмент за сегментом.',
+  statusLabel: 'Сегментов осталось', validate: validateErosion,
+  endless: (params) => params.regen !== 'none',
+  create(params, seed) {
+    const world = createErosion(params, seed);
+    return {
+      get tick() { return world.tick; },
+      get finished() { return world.finished; },
+      get status() { return [world.alive, world.total] as const; },
+      get resultLabel() { return world.finished ? 'Поле полностью разрушено.' : undefined; },
+      step: world.step,
+      draw(ctx, visual, frameTick = world.tick) { drawRingErosion(ctx, world, params, visual, frameTick); },
     };
   },
 })] as const;

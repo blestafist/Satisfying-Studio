@@ -41,7 +41,8 @@ export function ExportDialog({ preset, run, params, seed, close }: {
   const active = useRef<AbortController | null>(null);
   const [format, setFormat] = useState<Format>('mp4');
   const [mode, setDurationMode] = useState<DurationMode>('fixed');
-  const durationMode: DurationMode = preset.endless ? 'fixed' : mode;
+  const endless = preset.endless?.(params) ?? false;
+  const durationMode: DurationMode = endless ? 'fixed' : mode;
   const [duration, setDuration] = useState('10');
   const [job, setJob] = useState<Job | null>(null);
   const [file, setFile] = useState<Blob | null>(null);
@@ -149,12 +150,12 @@ export function ExportDialog({ preset, run, params, seed, close }: {
         <button type="button" className="button tonal" aria-pressed={durationMode === 'fixed'} disabled={!!job}
           onClick={() => { if (durationMode !== 'fixed') { setDurationMode('fixed'); clearFeedback(); } }}>
           {durationMode === 'fixed' && <Icon name="check" />}Задать время</button>
-        <button type="button" className="button tonal" aria-pressed={durationMode === 'auto'} disabled={!!job || preset.endless}
-          title={preset.endless ? 'Сцена бесконечная — у неё нет финала.' : undefined}
+        <button type="button" className="button tonal" aria-pressed={durationMode === 'auto'} disabled={!!job || endless}
+          title={endless ? 'Сцена бесконечная — у неё нет финала.' : undefined}
           onClick={() => { if (durationMode !== 'auto') { setDurationMode('auto'); clearFeedback(); } }}>
           {durationMode === 'auto' && <Icon name="check" />}До финала + {AUTO_TAIL_SECONDS} с</button>
       </div>
-      {preset.endless && <p className="export-copy">Сцена бесконечная, поэтому режим «До финала» недоступен.</p>}
+      {endless && <p className="export-copy">Сцена бесконечная, поэтому режим «До финала» недоступен.</p>}
       {durationMode === 'fixed' ? <label className="export-duration">Длительность, с
         <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
       </label> : <p className="export-copy">С начала до выхода из последнего кольца (или финала) + {AUTO_TAIL_SECONDS} с, максимум {maxDuration} с.</p>}
