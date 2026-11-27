@@ -12,12 +12,12 @@ export type Ring = { radius: number; angle: number; speed: number; cleared: bool
 type Point = { x: number; y: number };
 export type Ball = Point & { vx: number; vy: number; passages: number[]; trail: Point[] };
 
-function limit(ball: Ball, cap: number) {
+function limit(ball: { vx: number; vy: number }, cap: number) {
   const speed = Math.hypot(ball.vx, ball.vy);
   if (speed > cap) { ball.vx *= cap / speed; ball.vy *= cap / speed; }
 }
 
-export function collide(ball: Ball, ring: Ring, gap: number, thickness: number, p: Pick<RingParameters, 'bounce' | 'boost' | 'cap'>) {
+export function collide(ball: Point & { vx: number; vy: number }, ring: Pick<Ring, 'radius' | 'angle' | 'speed'>, gap: number, thickness: number, p: Pick<RingParameters, 'bounce' | 'boost' | 'cap'>) {
   const distance = Math.hypot(ball.x, ball.y);
   if (Math.abs(distance - ring.radius) >= thickness) return;
 

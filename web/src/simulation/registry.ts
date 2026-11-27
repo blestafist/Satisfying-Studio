@@ -16,6 +16,9 @@ import { drawRingErosion } from '../presets/ring-erosion/render.ts';
 import { schema as rainbowSchema, validate as validateRainbow } from '../presets/rainbow-destruction/schema.ts';
 import { createWorld as createRainbow } from '../presets/rainbow-destruction/physics.ts';
 import { drawRainbowField } from '../presets/rainbow-destruction/render.ts';
+import { schema as multiplierSchema, validate as validateMultiplier } from '../presets/ball-multiplier/schema.ts';
+import { createWorld as createMultiplier } from '../presets/ball-multiplier/physics.ts';
+import { drawBallMultiplier } from '../presets/ball-multiplier/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -111,6 +114,22 @@ export const presets = [definePreset(schema, {
       get resultLabel() { return world.finished ? 'Поле полностью разрушено.' : undefined; },
       step: world.step,
       draw(ctx, visual, frameTick = world.tick) { drawRainbowField(ctx, world, params, visual, frameTick); },
+    };
+  },
+}), definePreset(multiplierSchema, {
+  id: 'ball-multiplier', version: 1,
+  name: 'Множители',
+  description: 'Шарики падают сквозь дуги и размножаются на цветных триггерах.',
+  statusLabel: 'Шариков / бюджет', validate: validateMultiplier,
+  create(params, seed) {
+    const world = createMultiplier(params, seed);
+    return {
+      get tick() { return world.tick; },
+      get finished() { return world.finished; },
+      get status() { return [world.balls.length, params.maxBalls] as const; },
+      get resultLabel() { return world.finished ? `Шариков не осталось. Пик — ${world.peak}.` : undefined; },
+      step: world.step,
+      draw(ctx, visual, frameTick = world.tick) { drawBallMultiplier(ctx, world, params, visual, frameTick); },
     };
   },
 })] as const;
