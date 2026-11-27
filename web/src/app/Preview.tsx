@@ -13,22 +13,27 @@ export function drawFrame(canvas: HTMLCanvasElement, run: Run, visual: Parameter
   run.draw(ctx, visual, frameTick);
 }
 
-function SeedField({ seed, change }: { seed: number; change: (seed: number) => void }) {
+function SeedField({ seed, change }: { seed: number; change: (seed: number) => boolean }) {
   const [draft, setDraft] = useState(String(seed));
   const [invalid, setInvalid] = useState(false);
+  const [rejected, setRejected] = useState(false);
   function apply() {
     const parsed = parseSeed(draft);
     if (parsed === null) { setInvalid(true); return; }
-    setDraft(String(parsed));
-    change(parsed);
+    if (parsed === seed) { setDraft(String(parsed)); return; }
+    // The seed field lives next to the scene, so the rejection must be shown here too (the inspector may be a closed sheet).
+    const accepted = change(parsed);
+    setDraft(String(accepted ? parsed : seed));
+    setRejected(!accepted);
   }
   return <div className="seed">
     <label htmlFor="scene-seed">Seed</label>
-    <input id="scene-seed" type="text" value={draft} inputMode="numeric" maxLength={10} aria-invalid={invalid} aria-describedby={invalid ? 'seed-error' : undefined}
-      onChange={(e) => { setDraft(e.target.value); setInvalid(false); }} onBlur={apply} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    <input id="scene-seed" type="text" value={draft} inputMode="numeric" maxLength={10} aria-invalid={invalid || rejected} aria-describedby={invalid || rejected ? 'seed-error' : undefined}
+      onChange={(e) => { setDraft(e.target.value); setInvalid(false); setRejected(false); }} onBlur={apply} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
     <button type="button" className="icon-button subtle" aria-label="Случайный seed" title="Случайный seed"
-      onClick={() => { const next = randomSeed(); setDraft(String(next)); setInvalid(false); change(next); }}><Icon name="shuffle" /></button>
+      onClick={() => { const next = randomSeed(); const accepted = change(next); setDraft(String(accepted ? next : seed)); setInvalid(false); setRejected(!accepted); }}><Icon name="shuffle" /></button>
     {invalid && <p id="seed-error" role="alert">Введите целое число от 0 до 4294967295.</p>}
+    {rejected && <p id="seed-error" role="alert">Для этого seed нет совместимой конфигурации. Снимите часть блокировок.</p>}
   </div>;
 }
 
@@ -36,7 +41,7 @@ function readStats(run: Run) { return { tick: run.tick, finished: run.finished, 
 
 export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped }: {
   run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
-  setSeed: (value: number) => void; togglePlay: () => void; restart: () => void; stopped: () => void;
+  setSeed: (value: number) => boolean; togglePlay: () => void; restart: () => void; stopped: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(visual);

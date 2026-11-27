@@ -114,7 +114,9 @@ async function encode(
     signal.addEventListener('abort', abort, { once: true })
   })
   try {
-    return await Promise.race([writeFrames(context), aborted])
+    const work = writeFrames(context)
+    work.catch(() => {}) // after an abort the race already rejected; silence the late writer failure
+    return await Promise.race([work, aborted])
   } finally {
     signal.removeEventListener('abort', abort)
     try {

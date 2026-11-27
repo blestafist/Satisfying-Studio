@@ -41,7 +41,7 @@ function InspectorField({ field, value, locked, change, toggleLock }: {
       <div className="parameter-actions">
         <button type="button" className="icon-button" aria-label={`Блокировка: ${field.label}`} title={locked ? 'Разблокировать в рандоме' : 'Защитить от рандома'}
           aria-pressed={locked} onClick={toggleLock}><Icon name={locked ? 'lock' : 'unlock'} /></button>
-        <button type="button" className="icon-button" aria-label={`Сброс: ${field.label}`} title="Вернуть значение по умолчанию" disabled={value === field.initial} onClick={() => change(field.initial)}><Icon name="restart" /></button>
+        <button type="button" className="icon-button" aria-label={`Сброс: ${field.label}`} title="Вернуть значение по умолчанию" disabled={value === field.initial} onClick={() => { change(field.initial); document.getElementById(id)?.focus(); }}><Icon name="restart" /></button>
       </div>
     </div>
     {field.hint && <p className="parameter-hint" id={hintId}>{field.hint}</p>}
