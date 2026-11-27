@@ -13,6 +13,9 @@ import { drawRotatingTraps } from '../presets/rotating-traps/render.ts';
 import { schema as erosionSchema, validate as validateErosion } from '../presets/ring-erosion/schema.ts';
 import { createWorld as createErosion } from '../presets/ring-erosion/physics.ts';
 import { drawRingErosion } from '../presets/ring-erosion/render.ts';
+import { schema as rainbowSchema, validate as validateRainbow } from '../presets/rainbow-destruction/schema.ts';
+import { createWorld as createRainbow } from '../presets/rainbow-destruction/physics.ts';
+import { drawRainbowField } from '../presets/rainbow-destruction/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -91,6 +94,23 @@ export const presets = [definePreset(schema, {
       get resultLabel() { return world.finished ? 'Поле полностью разрушено.' : undefined; },
       step: world.step,
       draw(ctx, visual, frameTick = world.tick) { drawRingErosion(ctx, world, params, visual, frameTick); },
+    };
+  },
+}), definePreset(rainbowSchema, {
+  id: 'rainbow-destruction', version: 1,
+  name: 'Радужное поле',
+  description: 'Шарики выедают тёмные дорожки в плотном радужном поле.',
+  statusLabel: 'Ячеек осталось', validate: validateRainbow,
+  endless: (params) => Number(params.regen) > 0,
+  create(params, seed) {
+    const world = createRainbow(params, seed);
+    return {
+      get tick() { return world.tick; },
+      get finished() { return world.finished; },
+      get status() { return [world.alive, world.total] as const; },
+      get resultLabel() { return world.finished ? 'Поле полностью разрушено.' : undefined; },
+      step: world.step,
+      draw(ctx, visual, frameTick = world.tick) { drawRainbowField(ctx, world, params, visual, frameTick); },
     };
   },
 })] as const;

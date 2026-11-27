@@ -1,0 +1,99 @@
+import { STEP } from '../../simulation/clock.ts';
+import type { Parameters } from '../../simulation/preset.ts';
+import { seededRandom } from '../../simulation/seed.ts';
+import { TAU } from './physics.ts';
+import type { createWorld } from './physics.ts';
+import { halfExtent } from './schema.ts';
+import type { FieldParameters } from './schema.ts';
+
+type World = ReturnType<typeof createWorld>;
+const BANDS = 48;
+// Hue bands depend only on the field and live colour options; recompute when those change.
+const cache = new WeakMap<World, { key: string; bands: Uint8Array }>();
+
+function hueOf(mode: string, x: number, y: number, extent: number, hx: number, hy: number) {
+  const d = Math.hypot(x, y) / extent, a = (Math.atan2(y, x) / TAU + 1) % 1;
+  switch (mode) {
+    case 'spiral': return a + d;
+    case 'horizontal': return (y + hy) / (2 * hy);
+    case 'vertical': return (x + hx) / (2 * hx);
+    case 'angular': return a;
+    case 'checker': return (Math.floor(x / 48) + Math.floor(y / 48)) & 1 ? 0.5 : 0;
+    case 'noise': return 0.5 + (Math.sin(x * 0.013 + 1.7) + Math.sin(y * 0.017) + Math.sin((x - y) * 0.009 + 0.4)) / 6;
+    default: return d;
+  }
+}
+
+function bandsFor(world: World, physics: FieldParameters, mode: string, reverse: boolean) {
+  const key = `${mode}|${reverse}`;
+  const hit = cache.get(world);
+  if (hit?.key === key) return hit.bands;
+  const [hx, hy] = halfExtent(physics);
+  const extent = Math.max(hx, hy);
+  const bands = new Uint8Array(world.total);
+  for (let i = 0; i < world.total; i++) {
+    const h = hueOf(mode, world.xs[i]!, world.ys[i]!, extent, hx, hy);
+    const t = ((reverse ? -h : h) % 1 + 1) % 1;
+    bands[i] = Math.min(BANDS - 1, Math.floor(t * BANDS));
+  }
+  cache.set(world, { key, bands });
+  return bands;
+}
+
+export function drawRainbowField(ctx: CanvasRenderingContext2D, world: World, physics: FieldParameters, visual: Parameters, frameTick: number) {
+  const { width, height } = ctx.canvas;
+  const [hx, hy] = halfExtent(physics);
+  // Rectangles may be tall: fit the whole field, not only the 680-unit square.
+  const scale = Math.min(width / Math.max(680, 2 * hx + 20), height / Math.max(680, 2 * hy + 20));
+  const size = Number(visual.cellSize), half = size / 2;
+  const shift = Number(visual.hueShift), sat = Number(visual.saturation);
+  const bands = bandsFor(world, physics, String(visual.colorMode), visual.reverse === 'reverse');
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = String(visual.background);
+  ctx.fillRect(0, 0, width, height);
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(scale, scale);
+
+  // One fill per hue band instead of one style change per cell.
+  const paths = Array.from({ length: BANDS }, () => new Path2D());
+  for (let i = 0; i < world.total; i++) {
+    if (world.strength[i] !== 0) paths[bands[i]!]!.rect(world.xs[i]! - half, world.ys[i]! - half, size, size);
+  }
+  for (const [band, path] of paths.entries()) {
+    ctx.fillStyle = `hsl(${(band * 360 / BANDS + shift) % 360} ${sat}% 60%)`;
+    ctx.fill(path);
+  }
+
+  const sparks = Number(visual.sparks), life = Number(visual.sparkLife);
+  if (sparks > 0) {
+    let budget = 400;
+    for (let r = world.recent.length - 1; r >= 0 && budget > 0; r--) {
+      const { cell, tick } = world.recent[r]!;
+      const age = (frameTick - tick) * STEP;
+      if (age < 0) continue;
+      if (age >= life) break;
+      const random = seededRandom(cell * 0x9e3779b1 ^ tick);
+      const fade = 1 - age / life;
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = `hsl(${(bands[cell]! * 360 / BANDS + shift) % 360} ${sat}% 70%)`;
+      for (let j = 0; j < sparks && budget > 0; j++, budget--) {
+        const a = random() * TAU, d = (20 + random() * 60) * age;
+        ctx.fillRect(world.xs[cell]! + Math.cos(a) * d - 1, world.ys[cell]! + Math.sin(a) * d - 1, 2 * fade + 0.5, 2 * fade + 0.5);
+      }
+    }
+  }
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = String(visual.ballColor);
+  ctx.shadowColor = String(visual.ballColor);
+  ctx.shadowBlur = Number(visual.glow) * scale * 1.5;
+  for (const ball of world.balls) {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, physics.radius, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
