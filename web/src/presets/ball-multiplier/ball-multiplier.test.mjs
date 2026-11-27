@@ -89,3 +89,14 @@ test('removing the last ball finishes the scene', () => {
   assert.equal(world.balls.length, 0);
   assert.equal(world.finished, true);
 });
+
+test('wall bounce supports bounce > 1 and boost while respecting speed cap', () => {
+  const world = single({ ...quiet, bounce: 1.2, boost: 25, cap: 500 });
+  const ball = world.balls[0];
+  Object.assign(ball, { x: 0, y: quiet.arena - ball.r - 1, vx: 0, vy: 200 });
+  world.step();
+  assert.ok(ball.vy < -240, 'ball bounces back faster when bounce > 1 and boost > 0');
+  Object.assign(ball, { x: 0, y: quiet.arena - ball.r - 1, vx: 0, vy: 500 });
+  world.step();
+  assert.ok(Math.hypot(ball.vx, ball.vy) <= 500 + 1e-9, 'wall kick stays within speed cap');
+});

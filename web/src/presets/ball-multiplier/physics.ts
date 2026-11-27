@@ -43,7 +43,7 @@ export function createWorld(p: MultiplierParameters, seed: number) {
   const dt = STEP / substeps;
   const cooldownTicks = Math.round(p.cooldown * TICKS_PER_SECOND);
   const world = { arcs, balls, triggers, tick: 0, fired: 0, peak: balls.length, finished: false, step };
-  const response = { bounce: p.bounce, boost: 0, cap: p.cap };
+  const response = { bounce: p.bounce, boost: p.boost, cap: p.cap };
 
   function limit(b: Ball) {
     const s = Math.hypot(b.vx, b.vy);
@@ -83,7 +83,12 @@ export function createWorld(p: MultiplierParameters, seed: number) {
         if (d > wall) {
           const nx = b.x / d, ny = b.y / d, out = b.vx * nx + b.vy * ny;
           b.x = nx * wall; b.y = ny * wall;
-          if (out > 0) { b.vx -= (1 + p.bounce) * out * nx; b.vy -= (1 + p.bounce) * out * ny; }
+          if (out > 0) {
+            const impulse = (1 + p.bounce) * out + p.boost;
+            b.vx -= impulse * nx;
+            b.vy -= impulse * ny;
+            limit(b);
+          }
         }
       }
     }
