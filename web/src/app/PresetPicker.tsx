@@ -23,10 +23,10 @@ export function PresetPicker({ selected, choose }: { selected: string; choose: (
     <div className="preset-list">
       {presets.map((preset) => <label className="preset-option" key={preset.id}>
         <input type="radio" name={name} checked={preset.id === selected} onChange={() => choose(preset.id)}
-          aria-labelledby={`${name}-${preset.id}`} />
+          aria-labelledby={`${name}-${preset.id}`} aria-describedby={`${name}-${preset.id}-description`} />
         <Poster preset={preset} />
         <span className="preset-text"><strong id={`${name}-${preset.id}`}>{preset.name}</strong>
-          <span>{preset.description}</span></span>
+          <span id={`${name}-${preset.id}-description`}>{preset.description}</span></span>
         <span className="preset-check"><Icon name="check" /></span>
       </label>)}
     </div>

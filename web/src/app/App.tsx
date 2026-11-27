@@ -6,6 +6,7 @@ import { DEFAULT_SEED, randomSeed } from '../simulation/seed';
 import { vary } from '../simulation/variation';
 import type { Variation } from '../simulation/variation';
 import { Inspector } from './Inspector';
+import type { InspectorSection } from './Inspector';
 import { Preview } from './Preview';
 import { ExportDialog } from './ExportDialog';
 import { PresetPicker } from './PresetPicker';
@@ -31,6 +32,7 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia(compactLayout).matches);
   const [sheet, setSheet] = useState<'presets' | 'inspector' | null>(null);
+  const [section, setSection] = useState<InspectorSection>('reset');
   const [theme, setTheme] = useState<keyof typeof themes>('dark');
 
   useEffect(() => {
@@ -108,6 +110,7 @@ export function App() {
 
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
   const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={error}
+    section={section} selectSection={setSection}
     change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
     reset={() => apply(defaults(preset.schema), DEFAULT_SEED)} />;
 

@@ -39,18 +39,28 @@ test('edits a paused ring scene and preserves a locked field', async ({ page }) 
   await expect.poll(() => page.locator('.telemetry').textContent()).not.toContain('0.00 с');
   await page.getByRole('button', { name: 'Пауза' }).click();
   const time = await page.locator('.telemetry').textContent();
-  await page.getByText('Цвет и свет', { exact: true }).click();
+  const physics = page.getByRole('radio', { name: 'Физика' });
+  const appearance = page.getByRole('radio', { name: 'Внешний вид' });
+  await physics.focus();
+  await physics.press('ArrowRight');
+  await expect(appearance).toBeChecked();
+  await expect(appearance).toBeFocused();
+  await expect(count).not.toBeVisible();
   await page.getByLabel('Палитра', { exact: true }).selectOption('mint');
   await expect(page.locator('.telemetry')).toHaveText(time);
+  await appearance.focus();
+  await appearance.press('ArrowLeft');
+  await expect(count).toHaveValue('10');
   expect(errors).toEqual([]);
 });
 
-test('keeps canvas and transport visible without page overflow at 360 px', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
+test('keeps canvas and transport visible without page overflow at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/');
   await expect(page.locator('.scene-frame')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Играть' })).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  await expect(page.getByRole('group', { name: 'Воспроизведение' })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('downloads a PNG of the current canvas and returns focus on close', async ({ page }) => {
@@ -205,9 +215,16 @@ test('uses accessible bottom sheets and changes only the UI theme on mobile', as
   await expect(presets).toBeFocused();
   const settings = page.getByRole('button', { name: 'Настройки', exact: true });
   await settings.click();
-  await expect(page.getByRole('dialog', { name: 'Настройки сцены' }).getByText('Инспектор')).toBeVisible();
+  const inspector = page.getByRole('dialog', { name: 'Настройки сцены' });
+  await expect(inspector.getByText('Инспектор')).toBeVisible();
+  const appearance = inspector.getByRole('radio', { name: 'Внешний вид' });
+  await appearance.check();
+  await expect(appearance).toBeChecked();
   await page.keyboard.press('Escape');
   await expect(settings).toBeFocused();
+  await settings.click();
+  await expect(appearance).toBeChecked();
+  await page.keyboard.press('Escape');
 
   const canvas = page.locator('.scene-frame');
   const frame = () => canvas.evaluate((element) => element.toDataURL());
