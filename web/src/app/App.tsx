@@ -11,6 +11,8 @@ import { Preview } from './Preview';
 import { ExportDialog } from './ExportDialog';
 import { PresetPicker } from './PresetPicker';
 import { Icon } from '../ui/Icon';
+import { LangContext, translateMessage, translatePreset, uiText } from '../ui/i18n';
+import type { Lang } from '../ui/i18n';
 import { Sheet } from '../ui/Sheet';
 import '../ui/theme.css';
 import './app.css';
@@ -18,7 +20,6 @@ import './app.css';
 type Draft = { params: Parameters; seed: number; locked: ReadonlySet<string> };
 const [firstPreset] = presets;
 const compactLayout = '(max-width: 55rem)';
-const themes = { dark: 'Тёмная', light: 'Светлая', system: 'Системная' } as const;
 
 export function App() {
   const [preset, setPreset] = useState(firstPreset);
@@ -33,7 +34,9 @@ export function App() {
   const [compact, setCompact] = useState(() => matchMedia(compactLayout).matches);
   const [sheet, setSheet] = useState<'presets' | 'inspector' | null>(null);
   const [section, setSection] = useState<InspectorSection>('reset');
-  const [theme, setTheme] = useState<keyof typeof themes>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('dark');
+  const [lang, setLang] = useState<Lang>('ru');
+  const t = uiText[lang];
 
   useEffect(() => {
     const media = matchMedia(compactLayout);
@@ -43,6 +46,7 @@ export function App() {
   }, []);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
   function apply(next: Parameters, nextSeed = seed) {
     const problem = preset.validate(next);
@@ -78,7 +82,7 @@ export function App() {
     ]));
     const generated = vary(preset, baseParams, locked, nextSeed, 'all');
     if (generated) { apply(generated, nextSeed); return true; }
-    setError('Не нашлось совместимой конфигурации для этого seed. Попробуйте снять часть блокировок.');
+    setError('seedRejected');
     return false;
   }
 
@@ -87,7 +91,7 @@ export function App() {
     const nextSeed = randomSeed();
     const next = vary(preset, params, locked, nextSeed, scope);
     if (next) apply(next, scope === 'all' ? nextSeed : seed);
-    else setError('Не нашлось совместимой вариации. Попробуйте снять часть блокировок.');
+    else setError('variationRejected');
   }
 
   const stop = useCallback(() => setPlaying(false), []);
@@ -109,42 +113,50 @@ export function App() {
     return () => window.removeEventListener('keydown', shortcut);
   }, [togglePlay]);
 
+  const translatedError = error === 'seedRejected' ? t.seedRejected
+    : error === 'variationRejected' ? t.variationRejected
+    : error ? translateMessage(error, lang, preset.id, preset.schema) : '';
+  const activePresetText = translatePreset(preset.id, preset, lang);
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
-  const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={error}
+  const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError}
     section={section} selectSection={setSection}
     change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
     reset={() => apply(defaults(preset.schema), DEFAULT_SEED)} />;
 
-  return <>
+  return <LangContext.Provider value={lang}>
     <header className="app-bar">
       <div className="app-bar-inner">
         <div className="brand"><div className="brand-mark"><Icon name="brand" /></div><h1>Satisfying Studio</h1></div>
         <div className="app-actions">
+          <button type="button" className="button subtle lang-button" aria-label={t.langAria} title={t.langTitle}
+            onClick={() => setLang((current) => (current === 'ru' ? 'en' : 'ru'))}>
+            <Icon name="globe" /><span>{t.langCode}</span>
+          </button>
           <div className="theme-control icon-button subtle">
             <Icon name={theme === 'system' ? 'screen' : theme === 'dark' ? 'moon' : 'sun'} />
-            <select aria-label="Тема интерфейса" title={`Тема: ${themes[theme]}`} value={theme} onChange={(event) => setTheme(event.target.value as keyof typeof themes)}>
-              {Object.entries(themes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            <select aria-label={t.themeAria} title={t.themeTitle(t.themes[theme])} value={theme} onChange={(event) => setTheme(event.target.value as 'dark' | 'light' | 'system')}>
+              {Object.entries(t.themes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
-          <button type="button" className="button filled export-button" onClick={() => setExportOpen(true)}><Icon name="download" /> Экспорт</button>
+          <button type="button" className="button filled export-button" onClick={() => setExportOpen(true)}><Icon name="download" /> {t.export}</button>
         </div>
       </div>
     </header>
     <main className="studio">
       {compact ? <div className="compact-actions">
-        <button type="button" className="button tonal" aria-haspopup="dialog" aria-controls="presets-sheet" onClick={() => setSheet('presets')}><Icon name="layers" /> Пресеты</button>
-        <button type="button" className="button tonal" aria-haspopup="dialog" aria-controls="inspector-sheet" onClick={() => setSheet('inspector')}><Icon name="sliders" /> Настройки</button>
+        <button type="button" className="button tonal" aria-haspopup="dialog" aria-controls="presets-sheet" onClick={() => setSheet('presets')}><Icon name="layers" /> {t.presets}</button>
+        <button type="button" className="button tonal" aria-haspopup="dialog" aria-controls="inspector-sheet" onClick={() => setSheet('inspector')}><Icon name="sliders" /> {t.settings}</button>
       </div> : picker}
       <div className="editor">
-        <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={preset.statusLabel} seedKey={preset.id} title={preset.name}
+        <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={activePresetText.statusLabel} seedKey={preset.id} title={activePresetText.name}
           setSeed={(value) => value === seed || applySeed(value)} togglePlay={togglePlay} restart={restart} stopped={stop} />
         {!compact && inspector}
       </div>
     </main>
     {compact && <>
-      <Sheet id="presets-sheet" title="Выбор сцены" open={sheet === 'presets'} close={() => setSheet(null)}>{picker}</Sheet>
-      <Sheet id="inspector-sheet" title="Настройки сцены" open={sheet === 'inspector'} close={() => setSheet(null)}>{inspector}</Sheet>
+      <Sheet id="presets-sheet" title={t.chooseScene} open={sheet === 'presets'} close={() => setSheet(null)}>{picker}</Sheet>
+      <Sheet id="inspector-sheet" title={t.sceneSettings} open={sheet === 'inspector'} close={() => setSheet(null)}>{inspector}</Sheet>
     </>}
     {exportOpen && <ExportDialog preset={preset} run={run} params={params} seed={seed} close={() => setExportOpen(false)} />}
-  </>;
+  </LangContext.Provider>;
 }

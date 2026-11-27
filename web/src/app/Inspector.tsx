@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { Field as FieldSpec, Parameters, Preset } from '../simulation/preset';
 import type { Variation } from '../simulation/variation';
 import { Icon } from '../ui/Icon';
+import { translateField, uiText, useLang } from '../ui/i18n';
 
 function NumberControl({ field, id, hintId, value, change }: {
   field: Extract<FieldSpec, { kind: 'number' }>; id: string; hintId?: string; value: number; change: (value: number) => void;
@@ -35,13 +36,14 @@ function InspectorField({ field, value, locked, change, toggleLock }: {
 }) {
   const id = useId();
   const hintId = field.hint ? `${id}-hint` : undefined;
+  const t = uiText[useLang()];
   return <div className="parameter">
     <div className="parameter-heading">
       <label id={`${id}-label`} htmlFor={id}>{field.label}{field.kind === 'number' && field.unit && <small> · {field.unit}</small>}</label>
       <div className="parameter-actions">
-        <button type="button" className="icon-button" aria-label={`Блокировка: ${field.label}`} title={locked ? 'Разблокировать в рандоме' : 'Защитить от рандома'}
+        <button type="button" className="icon-button" aria-label={t.lockAria(field.label)} title={t.lockTitle(locked)}
           aria-pressed={locked} onClick={toggleLock}><Icon name={locked ? 'lock' : 'unlock'} /></button>
-        <button type="button" className="icon-button" aria-label={`Сброс: ${field.label}`} title="Вернуть значение по умолчанию" disabled={value === field.initial} onClick={() => { change(field.initial); document.getElementById(id)?.focus(); }}><Icon name="restart" /></button>
+        <button type="button" className="icon-button" aria-label={t.resetFieldAria(field.label)} title={t.resetFieldTitle} disabled={value === field.initial} onClick={() => { change(field.initial); document.getElementById(id)?.focus(); }}><Icon name="restart" /></button>
       </div>
     </div>
     {field.hint && <p className="parameter-hint" id={hintId}>{field.hint}</p>}
@@ -55,12 +57,10 @@ function InspectorField({ field, value, locked, change, toggleLock }: {
   </div>;
 }
 
-const scopes: Record<Variation, string> = { all: 'Все параметры', physics: 'Физика', visual: 'Внешний вид', colors: 'Палитра', trajectory: 'Траектория' };
-
 export type InspectorSection = FieldSpec['mode'];
-const sections = [
-  { mode: 'reset', label: 'Физика', icon: 'sliders', note: 'Правки физики запускают сцену с начала.' },
-  { mode: 'live', label: 'Внешний вид', icon: 'sun', note: 'Правки видны сразу, даже на паузе.' },
+const sectionMeta = [
+  { mode: 'reset', icon: 'sliders' },
+  { mode: 'live', icon: 'sun' },
 ] as const;
 
 export function Inspector({ preset, params, locked, error, section, selectSection, change, toggleLock, randomize, reset }: {
@@ -71,19 +71,23 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
 }) {
   const [scope, setScope] = useState<Variation>('all');
   const sectionName = useId();
-  const fields = Object.entries(preset.schema);
-  const available = sections.map((item) => ({
-    ...item, fields: fields.filter(([, field]) => field.mode === item.mode),
+  const lang = useLang();
+  const t = uiText[lang];
+  const fields = Object.entries(preset.schema).map(([key, field]) => [key, translateField(preset.id, key, field, lang)] as const);
+  const available = sectionMeta.map((item) => ({
+    ...item,
+    ...t.sections[item.mode],
+    fields: fields.filter(([, field]) => field.mode === item.mode),
   })).filter((item) => item.fields.length > 0);
   const active = available.find((item) => item.mode === section) ?? available[0];
-  return <aside className="inspector panel" aria-label="Инспектор">
-    <header className="inspector-heading"><div><p className="eyebrow"><Icon name="sliders" /> Настройки сцены</p><h2>Инспектор</h2></div>
-      <button className="icon-button subtle" type="button" onClick={reset} title="Сбросить параметры и seed" aria-label="Сбросить параметры и seed"><Icon name="restart" /></button></header>
-    <div className="randomize connected" role="group" aria-label="Вариации"><button className="button tonal" type="button" onClick={() => randomize(scope)}><Icon name="shuffle" /> Вариация</button>
-      <select aria-label="Что менять при рандомизации" value={scope} onChange={(e) => setScope(e.target.value as Variation)}>
-      {Object.entries(scopes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+  return <aside className="inspector panel" aria-label={t.inspector}>
+    <header className="inspector-heading"><div><p className="eyebrow"><Icon name="sliders" /> {t.sceneSettings}</p><h2>{t.inspector}</h2></div>
+      <button className="icon-button subtle" type="button" onClick={reset} title={t.resetAll} aria-label={t.resetAll}><Icon name="restart" /></button></header>
+    <div className="randomize connected" role="group" aria-label={t.variationsAria}><button className="button tonal" type="button" onClick={() => randomize(scope)}><Icon name="shuffle" /> {t.variation}</button>
+      <select aria-label={t.variationScopeAria} value={scope} onChange={(e) => setScope(e.target.value as Variation)}>
+      {Object.entries(t.scopes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
     </select></div>
-    {available.length > 1 && <div className="inspector-sections connected" role="radiogroup" aria-label="Раздел настроек">
+    {available.length > 1 && <div className="inspector-sections connected" role="radiogroup" aria-label={t.sectionAria}>
       {available.map(({ mode, icon, label }) => <label key={mode} className="button tonal inspector-section">
         <input type="radio" name={sectionName} checked={active?.mode === mode} onChange={() => selectSection(mode)} />
         <Icon name={active?.mode === mode ? 'check' : icon} /> {label}
@@ -94,7 +98,7 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
     {available.map(({ mode, fields }) => <div key={mode} hidden={mode !== active?.mode}>
       {[...new Set(fields.map(([, field]) => field.group))].map((group, index) => <details key={group} open={index === 0 ? true : undefined}>
         <summary>{group}<Icon name="chevron" /></summary>
-        <div className="parameter-list">{fields.filter(([, field]) => field.group === group).map(([key, field]) => <InspectorField key={key} field={field}
+        <div className="parameter-list">{fields.map(([key, field]) => field.group === group && <InspectorField key={key} field={field}
           value={params[key]!} locked={locked.has(key)} change={(value) => change(key, value)} toggleLock={() => toggleLock(key)} />)}</div>
       </details>)}
     </div>)}

@@ -18,6 +18,7 @@ const paths = {
   sun: 'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   moon: 'M20.5 15A8.8 8.8 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z',
   screen: 'M3 4h18v13H3zM8 21h8m-4-4v4',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
 };
 
 export function Icon({ name }: { name: keyof typeof paths }) {

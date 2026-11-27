@@ -4,19 +4,20 @@ import { TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Preset, Run } from '../simulation/preset';
 import { drawFrame } from './Preview';
 import { Icon } from '../ui/Icon';
+import { uiText, useLang } from '../ui/i18n';
 
 type Format = 'mp4' | 'png';
 type DurationMode = 'fixed' | 'auto';
 type Job = { label: string; progress?: number };
 
-function Download({ file, filename }: { file: Blob; filename: string }) {
+function Download({ file, filename, label }: { file: Blob; filename: string; label: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const next = URL.createObjectURL(file);
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [file]);
-  return url ? <a className="button filled" href={url} download={filename}><Icon name="download" /> Скачать {filename.split('.').at(-1)?.toUpperCase()}</a> : null;
+  return url ? <a className="button filled" href={url} download={filename}><Icon name="download" /> {label}</a> : null;
 }
 
 const formats = { mp4: 'MP4 · H.264', png: 'PNG' } as const;
@@ -37,6 +38,7 @@ async function exportPng(run: Run, params: Parameters) {
 export function ExportDialog({ preset, run, params, seed, close }: {
   preset: Preset; run: Run; params: Parameters; seed: number; close: () => void;
 }) {
+  const t = uiText[useLang()];
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
   const [format, setFormat] = useState<Format>('mp4');
@@ -73,27 +75,27 @@ export function ExportDialog({ preset, run, params, seed, close }: {
     clearFeedback();
     const seconds = Number(duration);
     if (format === 'mp4' && durationMode === 'fixed' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
-      setError(true); setMessage(`Введите целое число от ${minDuration} до ${maxDuration} секунд.`); return;
+      setError(true); setMessage(t.durationError(minDuration, maxDuration)); return;
     }
 
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
-    const progress = format === 'mp4' ? 'Проверяем кодировщик H.264…' : 'Готовим снимок…';
+    const progress = format === 'mp4' ? t.checkingEncoder : t.preparingSnapshot;
     setJob({ label: progress });
     try {
       if (format === 'png') {
         const png = await exportPng(run, params);
         signal.throwIfAborted();
         setFile(png);
-        setMessage('Файл готов к скачиванию.');
+        setMessage(t.fileReady);
       } else {
         const { checkMp4Support, exportMp4 } = await import('../media/mp4');
         signal.throwIfAborted();
         if (!await checkMp4Support(signal)) {
           setUnsupported(true);
           setError(true);
-          setMessage('В этом браузере недоступен H.264 для выбранного профиля. Можно сохранить PNG или открыть студию в браузере с поддержкой H.264 и WebCodecs.');
+          setMessage(t.unsupportedMp4Detail);
           return;
         }
         const snapshot = { ...params };
@@ -113,22 +115,22 @@ export function ExportDialog({ preset, run, params, seed, close }: {
             const percent = fraction >= 1 ? 100 : Math.min(99, Math.floor(fraction * 100));
             if (percent === shownPercent) return;
             shownPercent = percent;
-            setJob({ label: 'Рендер и кодирование…', progress: percent });
+            setJob({ label: t.renderingEncoding, progress: percent });
           },
         });
         signal.throwIfAborted();
         setFile(mp4);
-        if (auto && !auto.finished) setMessage(`Сцена не завершилась за ${maxDuration} с — ролик остановлен по лимиту.`);
-        else if (auto && auto.hitLimit) setMessage(`Файл готов (${maxDuration}.0 с — достигнут предел длительности).`);
-        else if (auto) setMessage(`Файл готов к скачиванию (${(auto.frames / fps).toFixed(2)} с).`);
-        else setMessage('Файл готов к скачиванию.');
+        if (auto && !auto.finished) setMessage(t.fileNotFinished(maxDuration));
+        else if (auto && auto.hitLimit) setMessage(t.fileReadyAutoLimit(maxDuration));
+        else if (auto) setMessage(t.fileReadyAuto((auto.frames / fps).toFixed(2)));
+        else setMessage(t.fileReady);
       }
     } catch (cause) {
-      if (signal.aborted) setMessage('Экспорт отменён.');
+      if (signal.aborted) setMessage(t.exportCanceled);
       else {
         console.error('Export failed', cause);
         setError(true);
-        setMessage('Не удалось создать файл. Попробуйте снова или выберите PNG.');
+        setMessage(t.exportFailed);
       }
     } finally {
       active.current = null;
@@ -138,41 +140,41 @@ export function ExportDialog({ preset, run, params, seed, close }: {
 
   return <dialog className="export-dialog" ref={dialog} aria-labelledby="export-title"
     onCancel={(event) => { event.preventDefault(); dismiss(); }}>
-    <header className="export-head"><div className="export-mark"><Icon name="download" /></div><p className="eyebrow">Вывод сцены</p><h2 id="export-title">Экспорт</h2></header>
-    <div className="export-format connected" role="group" aria-label="Формат файла">
+    <header className="export-head"><div className="export-mark"><Icon name="download" /></div><p className="eyebrow">{t.exportEyebrow}</p><h2 id="export-title">{t.exportTitle}</h2></header>
+    <div className="export-format connected" role="group" aria-label={t.fileFormatAria}>
       {(Object.keys(formats) as Format[]).map((id) => <button key={id} type="button" className="button tonal" aria-pressed={format === id} disabled={!!job}
         onClick={() => { if (id !== format) { setFormat(id); clearFeedback(); } }}>{format === id && <Icon name="check" />}{formats[id]}</button>)}
     </div>
-    <p className="export-copy"><strong>{width} × {height} · 9:16</strong>{format === 'mp4' && ` · ${fps} FPS · без звука`}</p>
-    <p className="export-copy">{format === 'mp4' ? 'Ролик строится с начала по текущим настройкам и seed. Предпросмотр не перематывается.' : 'Снимок текущего кадра, без интерфейса и водяных знаков.'}</p>
+    <p className="export-copy"><strong>{width} × {height} · 9:16</strong>{format === 'mp4' && ` · ${fps} FPS · ${t.noAudio}`}</p>
+    <p className="export-copy">{format === 'mp4' ? t.mp4Copy : t.pngCopy}</p>
     {format === 'mp4' && <>
-      <div className="export-mode connected" role="group" aria-label="Длительность ролика">
+      <div className="export-mode connected" role="group" aria-label={t.durationModeAria}>
         <button type="button" className="button tonal" aria-pressed={durationMode === 'fixed'} disabled={!!job}
           onClick={() => { if (durationMode !== 'fixed') { setDurationMode('fixed'); clearFeedback(); } }}>
-          {durationMode === 'fixed' && <Icon name="check" />}Задать время</button>
+          {durationMode === 'fixed' && <Icon name="check" />}{t.durationFixed}</button>
         <button type="button" className="button tonal" aria-pressed={durationMode === 'auto'} disabled={!!job || endless}
-          title={endless ? 'Сцена бесконечная — у неё нет финала.' : undefined}
+          title={endless ? t.endlessTitle : undefined}
           onClick={() => { if (durationMode !== 'auto') { setDurationMode('auto'); clearFeedback(); } }}>
-          {durationMode === 'auto' && <Icon name="check" />}До финала + {AUTO_TAIL_SECONDS} с</button>
+          {durationMode === 'auto' && <Icon name="check" />}{t.durationAuto(AUTO_TAIL_SECONDS)}</button>
       </div>
-      {endless && <p className="export-copy">Сцена бесконечная, поэтому режим «До финала» недоступен.</p>}
-      {durationMode === 'fixed' ? <label className="export-duration">Длительность, с
+      {endless && <p className="export-copy">{t.endlessCopy}</p>}
+      {durationMode === 'fixed' ? <label className="export-duration">{t.durationLabel}
         <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
-      </label> : <p className="export-copy">С начала до выхода из последнего кольца (или финала) + {AUTO_TAIL_SECONDS} с, максимум {maxDuration} с.</p>}
+      </label> : <p className="export-copy">{t.autoCopy(AUTO_TAIL_SECONDS, maxDuration)}</p>}
     </>}
     {job && <div className="export-progress">
       <div className="export-progress-label"><p role="status">{job.label}</p>{job.progress !== undefined && <span aria-hidden="true">{job.progress}%</span>}</div>
       <div className="progress-track">
-        <progress aria-label="Прогресс экспорта" max={100} value={job.progress} />
+        <progress aria-label={t.progressAria} max={100} value={job.progress} />
         {job.progress !== undefined && <div className="progress-wave" aria-hidden="true"><span style={{ width: `${job.progress}%` }} /></div>}
       </div>
     </div>}
-    {unsupported && format === 'mp4' && !message && <p className="notice error" role="alert">H.264 недоступен. Выберите PNG или переключитесь на браузер с WebCodecs и H.264.</p>}
+    {unsupported && format === 'mp4' && !message && <p className="notice error" role="alert">{t.unsupportedMp4}</p>}
     {message && <p className={`notice ${error ? 'error' : 'result'}`} role={error ? 'alert' : 'status'}>{message}</p>}
     <footer className="export-actions">
-      <button type="button" className="button subtle" onClick={dismiss}>{job ? 'Отменить' : 'Закрыть'}</button>
-      {file ? <Download file={file} filename={`${preset.id}-${seed}.${format}`} />
-        : <button type="button" className="button filled" disabled={!!job || unsupported && format === 'mp4'} onClick={start}>Сформировать {format.toUpperCase()}</button>}
+      <button type="button" className="button subtle" onClick={dismiss}>{job ? t.cancel : t.close}</button>
+      {file ? <Download file={file} filename={`${preset.id}-${seed}.${format}`} label={t.downloadBtn(format.toUpperCase())} />
+        : <button type="button" className="button filled" disabled={!!job || unsupported && format === 'mp4'} onClick={start}>{t.generateBtn(format.toUpperCase())}</button>}
     </footer>
   </dialog>;
 }

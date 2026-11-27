@@ -4,6 +4,7 @@ import type { Preset } from '../simulation/preset';
 import { presets } from '../simulation/registry';
 import { DEFAULT_SEED } from '../simulation/seed';
 import { Icon } from '../ui/Icon';
+import { translatePreset, uiText, useLang } from '../ui/i18n';
 
 function Poster({ preset }: { preset: Preset }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -18,17 +19,22 @@ function Poster({ preset }: { preset: Preset }) {
 
 export function PresetPicker({ selected, choose }: { selected: string; choose: (id: string) => void }) {
   const name = useId();
+  const lang = useLang();
+  const t = uiText[lang];
   return <fieldset className="preset-strip">
-    <legend><Icon name="layers" /> Пресеты <span>{presets.length}</span></legend>
+    <legend><Icon name="layers" /> {t.presets} <span>{presets.length}</span></legend>
     <div className="preset-list">
-      {presets.map((preset) => <label className="preset-option" key={preset.id}>
-        <input type="radio" name={name} checked={preset.id === selected} onChange={() => choose(preset.id)}
-          aria-labelledby={`${name}-${preset.id}`} aria-describedby={`${name}-${preset.id}-description`} />
-        <Poster preset={preset} />
-        <span className="preset-text"><strong id={`${name}-${preset.id}`}>{preset.name}</strong>
-          <span id={`${name}-${preset.id}-description`}>{preset.description}</span></span>
-        <span className="preset-check"><Icon name="check" /></span>
-      </label>)}
+      {presets.map((preset) => {
+        const text = translatePreset(preset.id, preset, lang);
+        return <label className="preset-option" key={preset.id}>
+          <input type="radio" name={name} checked={preset.id === selected} onChange={() => choose(preset.id)}
+            aria-labelledby={`${name}-${preset.id}`} aria-describedby={`${name}-${preset.id}-description`} />
+          <Poster preset={preset} />
+          <span className="preset-text"><strong id={`${name}-${preset.id}`}>{text.name}</strong>
+            <span id={`${name}-${preset.id}-description`}>{text.description}</span></span>
+          <span className="preset-check"><Icon name="check" /></span>
+        </label>;
+      })}
     </div>
   </fieldset>;
 }

@@ -4,6 +4,7 @@ import type { Parameters, Run } from '../simulation/preset';
 import { parseSeed, randomSeed } from '../simulation/seed';
 import { MP4_PROFILE as FRAME } from '../media/profile';
 import { Icon } from '../ui/Icon';
+import { translateMessage, uiText, useLang } from '../ui/i18n';
 
 const RATE_OPTIONS = [0.25, 0.5, 1, 1.5, 2];
 
@@ -14,6 +15,8 @@ export function drawFrame(canvas: HTMLCanvasElement, run: Run, visual: Parameter
 }
 
 function SeedField({ seed, change }: { seed: number; change: (seed: number) => boolean }) {
+  const lang = useLang();
+  const t = uiText[lang];
   const [draft, setDraft] = useState(String(seed));
   const [invalid, setInvalid] = useState(false);
   const [rejected, setRejected] = useState(false);
@@ -27,13 +30,13 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => b
     setRejected(!accepted);
   }
   return <div className="seed">
-    <label htmlFor="scene-seed">Seed</label>
+    <label htmlFor="scene-seed">{t.seed}</label>
     <input id="scene-seed" type="text" value={draft} inputMode="numeric" maxLength={10} aria-invalid={invalid || rejected} aria-describedby={invalid || rejected ? 'seed-error' : undefined}
       onChange={(e) => { setDraft(e.target.value); setInvalid(false); setRejected(false); }} onBlur={apply} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-    <button type="button" className="icon-button subtle" aria-label="Случайный seed" title="Случайный seed"
+    <button type="button" className="icon-button subtle" aria-label={t.randomSeed} title={t.randomSeed}
       onClick={() => { const next = randomSeed(); const accepted = change(next); setDraft(String(accepted ? next : seed)); setInvalid(false); setRejected(!accepted); }}><Icon name="shuffle" /></button>
-    {invalid && <p id="seed-error" role="alert">Введите целое число от 0 до 4294967295.</p>}
-    {rejected && <p id="seed-error" role="alert">Для этого seed нет совместимой конфигурации. Снимите часть блокировок.</p>}
+    {invalid && <p id="seed-error" role="alert">{t.seedInvalid}</p>}
+    {rejected && <p id="seed-error" role="alert">{t.seedRejected}</p>}
   </div>;
 }
 
@@ -43,16 +46,18 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
   run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
   setSeed: (value: number) => boolean; togglePlay: () => void; restart: () => void; stopped: () => void;
 }) {
+  const lang = useLang();
+  const t = uiText[lang];
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(visual);
   const [stats, setStats] = useState(() => readStats(run));
-  const [failure, setFailure] = useState('');
+  const [failure, setFailure] = useState(false);
   const [speed, setSpeed] = useState(1);
 
   useLayoutEffect(() => {
     latest.current = visual;
-    try { drawFrame(canvas.current!, run, visual); setFailure(''); }
-    catch { setFailure('Canvas 2D недоступен. Проверьте настройки браузера.'); }
+    try { drawFrame(canvas.current!, run, visual); setFailure(false); }
+    catch { setFailure(true); }
   }, [run, visual]);
 
   useLayoutEffect(() => { setStats(readStats(run)); }, [run, playing]);
@@ -87,23 +92,23 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
   }
 
   return <section className="workspace panel" aria-labelledby="preview-title">
-    <header className="workspace-heading"><div><p className="eyebrow">Предпросмотр</p><h2 id="preview-title">{title}</h2></div><span className="badge" title="720 × 1280"><Icon name="crop" /> 9:16</span></header>
-    <div className="stage"><canvas className="scene-frame" ref={canvas} width={FRAME.width} height={FRAME.height} aria-label="Кадр процедурной анимации" />
-      {failure && <p className="notice error" role="alert">{failure}</p>}
+    <header className="workspace-heading"><div><p className="eyebrow">{t.previewEyebrow}</p><h2 id="preview-title">{title}</h2></div><span className="badge" title="720 × 1280"><Icon name="crop" /> 9:16</span></header>
+    <div className="stage"><canvas className="scene-frame" ref={canvas} width={FRAME.width} height={FRAME.height} aria-label={t.canvasAria} />
+      {failure && <p className="notice error" role="alert">{t.canvasError}</p>}
     </div>
     <footer className="workspace-footer">
-      <div className="transport" role="group" aria-label="Воспроизведение">
-        <button className={`button filled play ${playing ? 'on' : ''}`} type="button" onClick={togglePlay} disabled={!!failure} title="Пробел — пауза или воспроизведение">
-          <Icon name={playing ? 'pause' : 'play'} /> {playing ? 'Пауза' : 'Играть'}</button>
-        <div className="connected" role="group" aria-label="Начало и шаг кадра">
-          <button className="icon-button tonal" type="button" onClick={restart} title="Сначала" aria-label="Сначала"><Icon name="restart" /></button>
-          <button className="icon-button tonal" type="button" onClick={step} disabled={playing || stats.finished || !!failure} title="Один шаг симуляции" aria-label="Один шаг"><Icon name="step" /></button>
+      <div className="transport" role="group" aria-label={t.playbackAria}>
+        <button className={`button filled play ${playing ? 'on' : ''}`} type="button" onClick={togglePlay} disabled={failure} title={t.playTitle}>
+          <Icon name={playing ? 'pause' : 'play'} /> {playing ? t.pause : t.play}</button>
+        <div className="connected" role="group" aria-label={t.stepGroupAria}>
+          <button className="icon-button tonal" type="button" onClick={restart} title={t.restart} aria-label={t.restart}><Icon name="restart" /></button>
+          <button className="icon-button tonal" type="button" onClick={step} disabled={playing || stats.finished || failure} title={t.stepTitle} aria-label={t.step}><Icon name="step" /></button>
         </div>
-        <select className="speed" aria-label="Скорость воспроизведения" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{RATE_OPTIONS.map((value) => <option key={value} value={value}>{value}×</option>)}</select>
+        <select className="speed" aria-label={t.playbackSpeedAria} value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{RATE_OPTIONS.map((value) => <option key={value} value={value}>{value}×</option>)}</select>
       </div>
-      <div className="scene-data"><span className="telemetry"><Icon name="clock" /> {(stats.tick / TICKS_PER_SECOND).toFixed(2)} с <span aria-hidden="true">·</span> {statusLabel}: {stats.remaining[0]} / {stats.remaining[1]}</span>
+      <div className="scene-data"><span className="telemetry"><Icon name="clock" /> {(stats.tick / TICKS_PER_SECOND).toFixed(2)} {t.secUnit} <span aria-hidden="true">·</span> {statusLabel}: {stats.remaining[0]} / {stats.remaining[1]}</span>
         <SeedField key={`${seedKey}-${seed}`} seed={seed} change={setSeed} /></div>
-      {stats.finished && <p className="finish-message" role="status">{stats.resultLabel ?? 'Раунд завершён.'} Нажмите «Играть», чтобы повторить.</p>}
+      {stats.finished && <p className="finish-message" role="status">{stats.resultLabel ? translateMessage(stats.resultLabel, lang) : t.roundFinished} {t.repeatHint}</p>}
     </footer>
   </section>;
 }
