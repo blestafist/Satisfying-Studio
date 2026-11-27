@@ -4,7 +4,7 @@ const number = (group: string, label: string, initial: number, min: number, max:
   ({ kind: 'number', mode: 'reset', group, label, initial, min, max, step, unit, vary }) as const;
 const rings = 'Кольца', rotation = 'Вращение', ball = 'Шарики', motion = 'Движение', color = 'Цвет и свет';
 
-export const schema = {
+export const physicsSchema = {
   count: number(rings, 'Количество колец', 12, 1, 32, 1, undefined, [7, 18]),
   gap: number(rings, 'Ширина проёма', 50, 15, 120, 1, '°', [34, 72]),
   inner: number(rings, 'Внутренний радиус', 45, 32, 124, 1, 'ед.', [38, 74]),
@@ -29,6 +29,10 @@ export const schema = {
   drag: number(motion, 'Затухание', 0, 0, 2, 0.05, '1/с', [0, 0.3]),
   cap: number(motion, 'Предел скорости', 950, 200, 1600, 10, 'ед./с', [700, 1300]),
   boost: number(motion, 'Ускорение при ударе', 12, 0, 100, 1, 'ед./с', [0, 24]),
+} satisfies Schema;
+
+export const schema = {
+  ...physicsSchema,
   palette: { kind: 'choice', mode: 'live', group: color, label: 'Палитра', initial: 'spectrum', options: { spectrum: 'Спектр', dusk: 'Сумерки', mint: 'Аквамарин', heat: 'Жар' } },
   background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#100a23' },
   ballColor: { kind: 'color', mode: 'live', group: color, label: 'Цвет шарика', initial: '#fff5ff' },
@@ -36,7 +40,7 @@ export const schema = {
   glow: { ...number(color, 'Свечение', 12, 0, 30, 1, undefined, [4, 22]), mode: 'live' },
 } satisfies Schema;
 
-export type RingParameters = Parameters<typeof schema>;
+export type RingParameters = Parameters<typeof physicsSchema>;
 
 export function contactRadius(p: Pick<RingParameters, 'radius' | 'thickness'>) {
   return p.radius + p.thickness / 2;

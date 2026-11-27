@@ -137,6 +137,28 @@ test('discloses missing H.264 without offering a mislabeled download', async ({ 
   await expect(dialog.getByRole('button', { name: 'Сформировать PNG' })).toBeEnabled();
 });
 
+test('exports Neon Rings with lighting at the verified H.264 profile', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.getByText('Неоновые кольца', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Неоновые кольца' })).toBeVisible();
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Длительность, с' }).fill('2');
+  await dialog.getByRole('button', { name: 'Сформировать MP4' }).click();
+  const downloaded = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Скачать MP4' }).click();
+  const mp4 = await downloaded;
+  expect(mp4.suggestedFilename()).toBe('neon-rings-42017.mp4');
+  const { streams, format } = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-count_frames', '-show_format', '-show_streams', '-of', 'json', await mp4.path(),
+  ], { encoding: 'utf8' }));
+  expect(format.format_name.split(',')).toContain('mp4');
+  expect(streams).toHaveLength(1);
+  expect(streams[0]).toMatchObject({ codec_name: 'h264', width: 720, height: 1280, avg_frame_rate: '30/1', nb_read_frames: '60' });
+  expect(Number(format.duration)).toBe(2);
+});
+
 test('switches with the keyboard, restores each draft, and exports the active preset', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');

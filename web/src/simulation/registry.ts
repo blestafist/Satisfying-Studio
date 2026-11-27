@@ -1,26 +1,34 @@
 import { schema, validate } from '../presets/ring-escape/schema.ts';
+import type { RingParameters } from '../presets/ring-escape/schema.ts';
 import { createWorld } from '../presets/ring-escape/physics.ts';
 import { drawRingEscape } from '../presets/ring-escape/render.ts';
 import { schema as fanSchema, validate as validateFans } from '../presets/particle-fans/schema.ts';
 import { createWorld as createFans } from '../presets/particle-fans/physics.ts';
 import { drawParticleFans } from '../presets/particle-fans/render.ts';
+import { schema as neonSchema } from '../presets/neon-rings/schema.ts';
+import { drawNeonRings } from '../presets/neon-rings/render.ts';
 import { definePreset } from './preset.ts';
+import type { Run } from './preset.ts';
+
+function createRingRun(params: RingParameters, seed: number, draw: typeof drawRingEscape): Run {
+  const world = createWorld(params, seed);
+  return {
+    get tick() { return world.tick; },
+    get finished() { return world.finished; },
+    get status() { return [world.cleared, world.rings.length] as const; },
+    step: world.step,
+    draw(ctx, visual, frameTick = world.tick) {
+      draw(ctx, world, params, visual, frameTick);
+    },
+  };
+}
 
 export const presets = [definePreset(schema, {
   id: 'ring-escape', version: 1,
   name: 'Побег из колец',
   description: 'Шарик ищет выход из спирали вращающихся дуг.',
   statusLabel: 'Колец пройдено', validate,
-  create(params, seed) {
-    const world = createWorld(params, seed);
-    return {
-      get tick() { return world.tick; },
-      get finished() { return world.finished; },
-      get status() { return [world.cleared, world.rings.length] as const; },
-      step: world.step,
-      draw(ctx, visual, frameTick = world.tick) { drawRingEscape(ctx, world, params, visual, frameTick); },
-    };
-  },
+  create: (params, seed) => createRingRun(params, seed, drawRingEscape),
 }), definePreset(fanSchema, {
   id: 'particle-fans', version: 1,
   name: 'Частицы и веера',
@@ -41,4 +49,10 @@ export const presets = [definePreset(schema, {
       draw(ctx, visual, frameTick = world.tick) { drawParticleFans(ctx, world, params, visual, frameTick); },
     };
   },
+}), definePreset(neonSchema, {
+  id: 'neon-rings', version: 1,
+  name: 'Неоновые кольца',
+  description: 'Светящиеся дуги переливаются, а шарик рисует шлейф.',
+  statusLabel: 'Колец пройдено', validate,
+  create: (params, seed) => createRingRun(params, seed, drawNeonRings),
 })] as const;

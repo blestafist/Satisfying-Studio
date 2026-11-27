@@ -5,7 +5,7 @@ import type { RingParameters } from './schema.ts';
 
 export const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
-const TRAIL_LIMIT = 42;
+export const TRAIL_LIMIT = 42;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type Ring = { radius: number; angle: number; speed: number; cleared: boolean; removedAt: number | null };
