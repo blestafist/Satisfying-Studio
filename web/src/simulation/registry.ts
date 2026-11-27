@@ -7,6 +7,9 @@ import { createWorld as createFans } from '../presets/particle-fans/physics.ts';
 import { drawParticleFans } from '../presets/particle-fans/render.ts';
 import { schema as neonSchema } from '../presets/neon-rings/schema.ts';
 import { drawNeonRings } from '../presets/neon-rings/render.ts';
+import { schema as trapSchema, validate as validateTraps } from '../presets/rotating-traps/schema.ts';
+import { createWorld as createTraps } from '../presets/rotating-traps/physics.ts';
+import { drawRotatingTraps } from '../presets/rotating-traps/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -55,4 +58,19 @@ export const presets = [definePreset(schema, {
   description: 'Светящиеся дуги переливаются, а шарик рисует шлейф.',
   statusLabel: 'Колец пройдено', validate,
   create: (params, seed) => createRingRun(params, seed, drawNeonRings),
+}), definePreset(trapSchema, {
+  id: 'rotating-traps', version: 1,
+  name: 'Вращающиеся ловушки',
+  description: 'Шарики пробираются сквозь проёмы кружащих C-образных дуг.',
+  statusLabel: 'Шариков в ловушках', validate: validateTraps, endless: true,
+  create(params, seed) {
+    const world = createTraps(params, seed);
+    return {
+      get tick() { return world.tick; },
+      finished: false,
+      get status() { return [world.inside, world.balls.length] as const; },
+      step: world.step,
+      draw(ctx, visual) { drawRotatingTraps(ctx, world, params, visual); },
+    };
+  },
 })] as const;

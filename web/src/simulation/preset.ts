@@ -23,6 +23,8 @@ export type Preset = {
   description: string;
   schema: Schema;
   statusLabel: string;
+  /** Never finishes: «until finish» export is unavailable. */
+  endless?: boolean;
   validate(params: Parameters): string | null;
   create(params: Parameters, seed: number): Run;
 };

@@ -1,6 +1,6 @@
 # Satisfying Studio — ТЗ и план реализации
 
-- **Статус:** работают Ring Escape, Particle Fans и Neon Rings; PNG и покадровый MP4 доступны для всех трёх сцен. Следующая сцена — Rotating Traps.
+- **Статус:** работают Ring Escape, Particle Fans, Neon Rings и Rotating Traps; PNG и покадровый MP4 доступны для всех четырёх сцен (у бесконечных — только фиксированная длительность). Следующая сцена — Ring Erosion.
 - **Репозиторий:** [blestafist/Satisfying-Studio](https://github.com/blestafist/Satisfying-Studio).
 - **Ключевые требования:** вычисления и хранение в браузере, Go-сервер для раздачи приложения в Docker, восемь живых пресетов, экспорт настоящего MP4, весь интерфейс на Material Design 3 Expressive.
 
