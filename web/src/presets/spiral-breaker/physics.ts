@@ -5,8 +5,9 @@ import type { SpiralParameters } from './schema.ts';
 
 export const TAU = Math.PI * 2;
 export const RECENT_LIMIT = 360;
-const SEGMENTS_PER_TURN = 48;
-const MOUTH_ANGLE = 0.42;
+const SEGMENTS_PER_TURN = 64;
+// End the outermost turn cleanly on the bottom-right (~4:30 o'clock) with no pinching double ring.
+const MOUTH_ANGLE = 0.55;
 const SOUND_COOLDOWN_TICKS = 4;
 const MAX_LOOSE_BALLS = 260;
 const MAX_SHOT_SPEED = 1400;
@@ -15,37 +16,29 @@ export type Segment = { ax: number; ay: number; bx: number; by: number; lenSq: n
 export type WhiteBall = { x: number; y: number; vx: number; vy: number; escaped: boolean };
 export type LooseNode = { x: number; y: number; vx: number; vy: number };
 
-function buildSegments(p: SpiralParameters): { spiralSegs: Segment[]; outerSegs: Segment[] } {
-  const spiralCount = Math.round(p.turns * SEGMENTS_PER_TURN);
-  const maxTheta = p.turns * TAU;
-  const spiralPts: { x: number; y: number }[] = [];
-  for (let i = 0; i <= spiralCount; i++) {
-    const t = (i / spiralCount) * maxTheta;
-    // Shift angle by -maxTheta so the outer end at t = maxTheta always lands at angle 0 (3 o'clock).
-    const angle = t - maxTheta;
-    const r = p.inner + (p.outer - p.inner) * (t / maxTheta);
-    spiralPts.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
-  }
-  const toSegments = (pts: { x: number; y: number }[]): Segment[] => {
-    const out: Segment[] = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      out.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, lenSq: dx * dx + dy * dy });
-    }
-    return out;
-  };
+function spiralRadius(t: number, maxTheta: number, inner: number, outer: number) {
+  return inner + (outer - inner) * (t / maxTheta);
+}
 
-  // Outer enclosing arc covers [-TAU + MOUTH_ANGLE .. 0], leaving an open entrance/exit mouth on the right below y=0.
-  const outerCount = 60;
-  const outerPts: { x: number; y: number }[] = [];
-  for (let i = 0; i <= outerCount; i++) {
-    const angle = -TAU + MOUTH_ANGLE + (i / outerCount) * (TAU - MOUTH_ANGLE);
-    outerPts.push({ x: p.outer * Math.cos(angle), y: p.outer * Math.sin(angle) });
+function buildSpiralSegments(p: SpiralParameters): Segment[] {
+  const count = Math.round(p.turns * SEGMENTS_PER_TURN);
+  const maxTheta = p.turns * TAU;
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i <= count; i++) {
+    const t = (i / count) * maxTheta;
+    const angle = MOUTH_ANGLE + t - maxTheta;
+    const r = spiralRadius(t, maxTheta, p.inner, p.outer);
+    pts.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
   }
-  return { spiralSegs: toSegments(spiralPts), outerSegs: toSegments(outerPts) };
+  const out: Segment[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    out.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y, lenSq: dx * dx + dy * dy });
+  }
+  return out;
 }
 
 function pointSegDistSq(px: number, py: number, s: Segment) {
@@ -59,21 +52,22 @@ function pointSegDistSq(px: number, py: number, s: Segment) {
 
 export function createWorld(p: SpiralParameters, seed: number) {
   const random = seededRandom(seed);
-  const { spiralSegs, outerSegs } = buildSegments(p);
-  const allSegs = [...spiralSegs, ...outerSegs];
+  const spiralSegs = buildSpiralSegments(p);
   const wallHalf = p.thickness / 2;
   const ballWallDist = p.ballRadius + wallHalf;
   const nodeWallDist = p.nodeRadius + wallHalf;
+  const maxTheta = p.turns * TAU;
+  const corridor = (p.outer - p.inner) / p.turns;
 
-  // Spatial bucket grid covering all spiral + outer wall segments.
+  // Spatial bucket grid covering every spiral wall segment.
   const segBucket = Math.max(24, ballWallDist * 2 + 4);
   const extent = p.outer + 18;
   const gridDim = Math.ceil((extent * 2) / segBucket) + 1;
   const origin = -extent;
   const segBuckets: number[][] = Array.from({ length: gridDim * gridDim }, () => []);
   const pad = Math.max(ballWallDist, nodeWallDist + 2);
-  for (let i = 0; i < allSegs.length; i++) {
-    const s = allSegs[i]!;
+  for (let i = 0; i < spiralSegs.length; i++) {
+    const s = spiralSegs[i]!;
     const x0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - pad - origin) / segBucket));
     const x1 = Math.min(gridDim - 1, Math.floor((Math.max(s.ax, s.bx) + pad - origin) / segBucket));
     const y0 = Math.max(0, Math.floor((Math.min(s.ay, s.by) - pad - origin) / segBucket));
@@ -88,18 +82,26 @@ export function createWorld(p: SpiralParameters, seed: number) {
     const gy = Math.min(gridDim - 1, Math.max(0, Math.floor((y - origin) / segBucket)));
     const cSq = clearance * clearance;
     for (const idx of segBuckets[gy * gridDim + gx]!) {
-      if (pointSegDistSq(x, y, allSegs[idx]!).dSq < cSq) return true;
+      if (pointSegDistSq(x, y, spiralSegs[idx]!).dSq < cSq) return true;
     }
     return false;
   }
 
-  // Hexagonal lattice of resting blue physics balls packed inside the spiral corridor.
+  // Compute the outer spiral boundary radius at polar angle (x, y) so nodes fill strictly inside the spiral turns.
+  function outerSpiralBoundAt(x: number, y: number) {
+    const angle = Math.atan2(y, x);
+    let diff = (MOUTH_ANGLE - angle) % TAU;
+    if (diff < 0) diff += TAU;
+    const tOuter = maxTheta - diff;
+    return spiralRadius(tOuter, maxTheta, p.inner, p.outer);
+  }
+
+  // Hexagonal lattice of sleeping blue physics balls inside the constant-width spiral corridor.
   const dy = p.nodeSpacing * Math.sqrt(3) / 2;
-  const rMin = p.inner + nodeWallDist + 2;
-  const rMax = p.outer - nodeWallDist - 2;
+  const rMin = p.inner + corridor * 0.12 + nodeWallDist;
   const nodeClear = nodeWallDist + 1.5;
-  const cols = Math.ceil(rMax / p.nodeSpacing) + 1;
-  const rows = Math.floor(rMax / dy);
+  const cols = Math.ceil(p.outer / p.nodeSpacing) + 1;
+  const rows = Math.floor(p.outer / dy);
   const rawX: number[] = [];
   const rawY: number[] = [];
   for (let row = -rows; row <= rows; row++) {
@@ -108,7 +110,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
       const x = col * p.nodeSpacing + shift;
       const y = row * dy;
       const d = Math.hypot(x, y);
-      if (d < rMin || d > rMax) continue;
+      if (d < rMin || d > outerSpiralBoundAt(x, y) - nodeClear) continue;
       if (nearWall(x, y, nodeClear)) continue;
       rawX.push(x);
       rawY.push(y);
@@ -117,9 +119,9 @@ export function createWorld(p: SpiralParameters, seed: number) {
   const total = rawX.length;
   const xs = new Float32Array(rawX);
   const ys = new Float32Array(rawY);
-  const awake = new Uint8Array(total); // 0 = sleeping in grid, 1 = knocked loose into physics
+  const awake = new Uint8Array(total);
 
-  // Spatial bucket grid for fast wake-up when a launched white ball hits blue nodes.
+  // Spatial bucket grid for fast wake-up when launched white balls strike blue nodes.
   const nBucket = Math.max(16, p.ballRadius + p.nodeRadius + 4);
   const nDim = Math.ceil((extent * 2) / nBucket) + 1;
   const bucketOf = (x: number, y: number) =>
@@ -132,7 +134,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
   const fill = starts.slice(0, -1);
   for (let i = 0; i < total; i++) items[fill[bucketOf(xs[i]!, ys[i]!)]!++] = i;
 
-  const corridor = (p.outer - p.inner) / p.turns;
+  const launchAngle = MOUTH_ANGLE - 0.16;
   const launchR = p.outer - corridor * 0.5;
   const launchIntervalTicks = Math.max(12, Math.round(p.launchInterval * TICKS_PER_SECOND));
   const substeps = Math.max(3, Math.ceil(MAX_SHOT_SPEED * STEP / Math.max(2, p.ballRadius * 0.4)));
@@ -148,7 +150,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
   let lastSoundTick = -SOUND_COOLDOWN_TICKS;
 
   const world = {
-    spiralSegs, outerSegs, xs, ys, awake, total, sleeping: total, woken: 0,
+    spiralSegs, xs, ys, awake, total, sleeping: total, woken: 0,
     balls, looseNodes, recent, shotsFired: 0, tick: 0, finished: false,
     step, drainEvents: () => events.splice(0),
   };
@@ -158,12 +160,13 @@ export function createWorld(p: SpiralParameters, seed: number) {
     const shotSpeed = Math.min(MAX_SHOT_SPEED, p.startSpeed + shotsFired * p.speedStep);
     shotsFired++;
     world.shotsFired = shotsFired;
-    const angle = 0.06;
+    // Shoot tangentially counter-clockwise into the spiral channel near the outer ceiling.
+    const tangent = launchAngle - Math.PI / 2;
     balls.push({
-      x: launchR * Math.cos(angle),
-      y: launchR * Math.sin(angle),
-      vx: (random() - 0.5) * 14,
-      vy: -shotSpeed,
+      x: launchR * Math.cos(launchAngle),
+      y: launchR * Math.sin(launchAngle),
+      vx: shotSpeed * Math.cos(tangent),
+      vy: shotSpeed * Math.sin(tangent),
       escaped: false,
     });
     nextLaunchTick = world.tick + launchIntervalTicks;
@@ -179,7 +182,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
     const gx = Math.min(gridDim - 1, Math.max(0, Math.floor((body.x - origin) / segBucket)));
     const gy = Math.min(gridDim - 1, Math.max(0, Math.floor((body.y - origin) / segBucket)));
     for (const idx of segBuckets[gy * gridDim + gx]!) {
-      const { dSq, rx, ry } = pointSegDistSq(body.x, body.y, allSegs[idx]!);
+      const { dSq, rx, ry } = pointSegDistSq(body.x, body.y, spiralSegs[idx]!);
       if (dSq >= minSq) continue;
       const dist = Math.sqrt(dSq);
       const nx = dist > 1e-9 ? rx / dist : 1;
@@ -255,7 +258,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
         ball.y += ball.vy * dt;
 
         const d = Math.hypot(ball.x, ball.y);
-        if (!ball.escaped && d > p.outer + p.ballRadius) {
+        if (!ball.escaped && d > outerSpiralBoundAt(ball.x, ball.y) + p.ballRadius) {
           ball.escaped = true;
         }
         if (!ball.escaped) {
@@ -278,7 +281,6 @@ export function createWorld(p: SpiralParameters, seed: number) {
       }
     }
 
-    // Remove launched white balls and loose blue physics balls once fallen off-screen.
     const fallLimit = p.outer + 190;
     for (let i = balls.length - 1; i >= 0; i--) {
       if (balls[i]!.y > fallLimit || Math.hypot(balls[i]!.x, balls[i]!.y) > p.outer + 260) {

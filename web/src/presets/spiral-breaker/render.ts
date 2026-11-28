@@ -36,7 +36,6 @@ function traceSegments(path: Path2D, segs: readonly Segment[]) {
 function buildWallPath(world: World) {
   const path = new Path2D();
   traceSegments(path, world.spiralSegs);
-  traceSegments(path, world.outerSegs);
   return path;
 }
 

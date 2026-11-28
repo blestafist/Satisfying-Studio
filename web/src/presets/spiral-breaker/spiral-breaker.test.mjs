@@ -37,7 +37,7 @@ test('Spiral Breaker defaults are valid, deterministic across FPS and launch pro
 });
 
 test('strong launch climbs through spiral to center crystal and finishes round', () => {
-  const strong = { ...base, startSpeed: 980, speedStep: 120, turns: 3 };
+  const strong = { ...base, startSpeed: 1050, speedStep: 120, turns: 3 };
   const world = createWorld(strong, 17);
   for (let i = 0; i < 15 * TICKS_PER_SECOND && !world.finished; i++) world.step();
   assert.equal(world.finished, true);
