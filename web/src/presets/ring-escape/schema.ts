@@ -12,6 +12,7 @@ export const physicsSchema = {
   thickness: number(rings, 'Толщина дуги', 5, 2, 9, 1, 'ед.', [2, 6], true),
   outcome: { kind: 'choice', mode: 'reset', group: rings, label: 'После прохода', initial: 'shrink', options: { shrink: 'Сжать дугу', remove: 'Убрать кольцо', keep: 'Оставить кольцо' } },
   spin: number(rotation, 'Скорость вращения', 38, -180, 180, 1, '°/с', [-75, 75]),
+  spinProfile: { kind: 'choice', mode: 'reset', group: rotation, label: 'Скорость по размеру', initial: 'uniform', options: { uniform: 'Одинаковая', innerFast: 'Меньше — быстрее', outerFast: 'Больше — быстрее' } },
   spinDelta: number(rotation, 'Перепад скорости к краю', 0, -180, 180, 1, '°/с', [-45, 45], true),
   spread: number(rotation, 'Разброс скорости', 1, 0, 30, 1, '°/с', [0, 14], true),
   phase: number(rotation, 'Угол первого проёма', -35, -180, 180, 1, '°', [-180, 180], true),

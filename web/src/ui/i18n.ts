@@ -53,6 +53,7 @@ const labelEn: Record<string, string> = {
   thickness: 'Arc thickness',
   outcome: 'After pass',
   spin: 'Rotation speed',
+  spinProfile: 'Speed by size',
   spinDelta: 'Speed shift to rim',
   spread: 'Speed spread',
   phase: 'First gap angle',
@@ -208,6 +209,7 @@ const hintEn: Record<string, string> = {
 
 const optionEn: Record<string, Record<string, string>> = {
   outcome: { shrink: 'Shrink arc', remove: 'Remove ring', keep: 'Keep ring' },
+  spinProfile: { uniform: 'Uniform', innerFast: 'Smaller = faster', outerFast: 'Larger = faster' },
   direction: {
     same: 'Unified',
     alternate: 'Alternate',

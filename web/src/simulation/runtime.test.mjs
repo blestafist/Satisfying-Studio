@@ -121,6 +121,16 @@ test('interpolates ring speeds smoothly from inner to outer via spinDelta', () =
 
   const single = createWorld({ ...cfg, count: 1 }, 17);
   assert.equal(Math.round(single.rings[0].speed * 180 / Math.PI), -60);
+
+  for (const sign of [1, -1]) {
+    const innerFast = createWorld({ ...straight, count: 5, spin: 60 * sign, spinProfile: 'innerFast', spread: 0 }, 17);
+    assert.deepEqual(innerFast.rings.map((ring) => Math.round(Math.abs(ring.speed * 180 / Math.PI) * 100) / 100), [60, 48.75, 37.5, 26.25, 15]);
+    assert.ok(innerFast.rings.every((ring) => Math.sign(ring.speed) === sign));
+
+    const outerFast = createWorld({ ...straight, count: 5, spin: 60 * sign, spinProfile: 'outerFast', spread: 0 }, 17);
+    assert.deepEqual(outerFast.rings.map((ring) => Math.round(Math.abs(ring.speed * 180 / Math.PI) * 100) / 100), [15, 26.25, 37.5, 48.75, 60]);
+    assert.ok(outerFast.rings.every((ring) => Math.sign(ring.speed) === sign));
+  }
 });
 
 test('default scene reveals several rings without clearing the whole spiral immediately', () => {
