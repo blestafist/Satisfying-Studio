@@ -49,8 +49,8 @@ export function createWorld(p: RingParameters, seed: number) {
   const spread = seededRandom(seed ^ 0x9e3779b9);
   const rings: Ring[] = Array.from({ length: p.count }, (_, i) => {
     const fraction = i / Math.max(1, p.count - 1);
-    const scale = p.spinProfile === 'innerFast' ? 0.125 ** fraction
-      : p.spinProfile === 'outerFast' ? 0.125 ** (1 - fraction)
+    const scale = p.spinProfile === 'innerFast' ? p.spinRatio ** -fraction
+      : p.spinProfile === 'outerFast' ? p.spinRatio ** (fraction - 1)
       : 1;
     const jitter = p.spinProfile === 'uniform' ? (spread() * 2 - 1) * p.spread : 0;
     return {

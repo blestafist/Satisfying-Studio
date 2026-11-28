@@ -17,6 +17,7 @@ const unitEn: Record<string, string> = {
   'ударов': 'hits',
   'тиков': 'ticks',
   '%': '%',
+  '×': '×',
 };
 
 const groupEn: Record<string, string> = {
@@ -54,6 +55,7 @@ const labelEn: Record<string, string> = {
   outcome: 'After pass',
   spin: 'Rotation speed',
   spinProfile: 'Speed by size',
+  spinRatio: 'Speed ratio',
   spinDelta: 'Speed shift to rim',
   spread: 'Speed spread',
   phase: 'First gap angle',
