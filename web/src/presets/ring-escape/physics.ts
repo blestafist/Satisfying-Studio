@@ -49,13 +49,14 @@ export function createWorld(p: RingParameters, seed: number) {
   const spread = seededRandom(seed ^ 0x9e3779b9);
   const rings: Ring[] = Array.from({ length: p.count }, (_, i) => {
     const fraction = i / Math.max(1, p.count - 1);
-    const scale = p.spinProfile === 'innerFast' ? 1 - 0.75 * fraction
-      : p.spinProfile === 'outerFast' ? 0.25 + 0.75 * fraction
+    const scale = p.spinProfile === 'innerFast' ? 0.125 ** fraction
+      : p.spinProfile === 'outerFast' ? 0.125 ** (1 - fraction)
       : 1;
+    const jitter = p.spinProfile === 'uniform' ? (spread() * 2 - 1) * p.spread : 0;
     return {
       radius: p.inner + (p.outer - p.inner) * fraction,
       angle: (p.phase + p.offset * i) * DEG,
-      speed: (p.spin * scale + p.spinDelta * fraction + (spread() * 2 - 1) * p.spread) * DEG * (p.direction === 'alternate' && i % 2 ? -1 : 1),
+      speed: (p.spin * scale + p.spinDelta * fraction + jitter) * DEG * (p.direction === 'alternate' && i % 2 ? -1 : 1),
       cleared: false, removedAt: null,
     };
   });
