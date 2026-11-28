@@ -168,6 +168,7 @@ const labelEn: Record<string, string> = {
   spiralColor: 'Spiral color',
   nodeColor: 'Inner ball color',
   diamondSpeed: 'Crystal rotation',
+  // Spiral Breaker shared drag override handled below
 };
 
 const presetFieldOverrides: Record<string, Record<string, string>> = {
@@ -213,6 +214,7 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
   'spiral-breaker': {
     thickness: 'Wall thickness',
     maxBalls: 'Max active balls',
+    drag: 'Corridor drag',
     ballColor: 'Launched ball color',
     hueSpeed: 'Crystal hue shift',
     sparks: 'Impact sparks',
@@ -400,6 +402,7 @@ const hintEn: Record<string, string> = {
   'Размер запускаемых белых шариков.': 'Size of the launched white balls.',
   'Тянет шарики вниз — слабые броски падают обратно, сильные пролетают выше.': 'Downward gravity — weak shots fall back out while stronger ones climb higher.',
   'Упругость белых шариков при ударах о стенки спирали.': 'Elasticity of launched white balls bouncing against spiral walls.',
+  'Плавное сопротивление движению: задаёт, сколько усилений нужно на каждый виток.': 'Smooth corridor drag controlling how many boosts are needed per turn.',
   'Шаг сетки синих шариков внутри коридора спирали.': 'Grid spacing of blue physics balls inside the spiral corridor.',
   'Радиус каждого физического шарика внутри спирали.': 'Radius of each physics ball packed inside the spiral.',
   'Насколько упруго выбитые синие шарики отскакивают от спирали.': 'How elastically knocked-loose blue balls bounce off the spiral walls.',

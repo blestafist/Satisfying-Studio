@@ -10,7 +10,8 @@ const SEGMENTS_PER_TURN = 64;
 const MOUTH_ANGLE = Math.PI / 2;
 const SOUND_COOLDOWN_TICKS = 4;
 const MAX_LOOSE_BALLS = 260;
-const MAX_SHOT_SPEED = 1600;
+const MAX_SHOT_SPEED = 1800;
+export const ROLLBACK_FADE_TICKS = 36;
 
 export type Segment = { ax: number; ay: number; bx: number; by: number; lenSq: number };
 export type WhiteBall = {
@@ -22,6 +23,7 @@ export type WhiteBall = {
   progress: number;
   peakProgress: number;
   triggeredNext: boolean;
+  rollbackTicks: number;
   escaped: boolean;
 };
 export type LooseNode = { x: number; y: number; vx: number; vy: number };
@@ -145,8 +147,9 @@ export function createWorld(p: SpiralParameters, seed: number) {
 
   const launchAngle = MOUTH_ANGLE - 0.24;
   const launchR = p.outer - corridor * 0.5;
-  const substeps = Math.max(3, Math.ceil(MAX_SHOT_SPEED * STEP / Math.max(2, p.ballRadius * 0.4)));
+  const substeps = Math.max(4, Math.ceil(MAX_SHOT_SPEED * STEP / Math.max(2, p.ballRadius * 0.4)));
   const dt = STEP / substeps;
+  const damp = Math.exp(-p.drag * dt);
   const hitDistSq = (p.ballRadius + p.nodeRadius + 1) ** 2;
   const crystalHitDist = Math.min(24, p.inner * 0.45) + p.ballRadius;
   const looseNodes: LooseNode[] = [];
@@ -191,6 +194,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
       progress: 0,
       peakProgress: 0,
       triggeredNext: false,
+      rollbackTicks: 0,
       escaped: false,
     });
   }
@@ -268,6 +272,8 @@ export function createWorld(p: SpiralParameters, seed: number) {
     for (let s = 0; s < substeps; s++) {
       for (const ball of balls) {
         ball.vy += p.gravity * dt;
+        ball.vx *= damp;
+        ball.vy *= damp;
         const spd = Math.hypot(ball.vx, ball.vy);
         if (spd > MAX_SHOT_SPEED) {
           ball.vx *= MAX_SHOT_SPEED / spd;
@@ -316,12 +322,15 @@ export function createWorld(p: SpiralParameters, seed: number) {
         ball.triggeredNext = true;
         queuedShot = true;
       }
+      if (ball.triggeredNext) ball.rollbackTicks++;
     }
 
     const fallLimit = p.outer + 190;
     for (let i = balls.length - 1; i >= 0; i--) {
-      if (balls[i]!.y > fallLimit || Math.hypot(balls[i]!.x, balls[i]!.y) > p.outer + 260) {
-        if (!balls[i]!.triggeredNext) queuedShot = true;
+      const b = balls[i]!;
+      const expired = b.rollbackTicks >= ROLLBACK_FADE_TICKS || (b.escaped && b.y > p.outer + 24);
+      if (expired || b.y > fallLimit || Math.hypot(b.x, b.y) > p.outer + 260) {
+        if (!b.triggeredNext) queuedShot = true;
         balls.splice(i, 1);
       }
     }

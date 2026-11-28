@@ -3,7 +3,7 @@ import type { BackgroundImage } from '../../media/background.ts';
 import { STEP } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
-import { RECENT_LIMIT, TAU } from './physics.ts';
+import { RECENT_LIMIT, ROLLBACK_FADE_TICKS, TAU } from './physics.ts';
 import type { Segment, createWorld } from './physics.ts';
 import type { SpiralParameters } from './schema.ts';
 
@@ -235,6 +235,7 @@ export function drawSpiralBreaker(
     ctx.shadowBlur = glow * scale * 1.4;
   }
   for (const ball of world.balls) {
+    ctx.globalAlpha = ball.triggeredNext ? Math.max(0, 1 - ball.rollbackTicks / ROLLBACK_FADE_TICKS) : 1;
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, physics.ballRadius, 0, TAU);
     ctx.fill();
