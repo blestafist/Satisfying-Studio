@@ -187,3 +187,28 @@ test('measureAutoFrames stops 0.5 s after the final escape and clamps within MP4
   assert.equal(stuck.hitLimit, true);
   assert.equal(stuck.frames, MP4_PROFILE.maxDuration * MP4_PROFILE.fps);
 });
+
+test('ring-escape world emits deterministic ring-pass events via drainEvents', () => {
+  const threeStraight = { ...straight, count: 3, offset: 0 };
+  for (const outcome of ['remove', 'keep']) {
+    const world = createWorld({ ...threeStraight, outcome }, 17);
+    assert.deepEqual(world.drainEvents(), []);
+
+    const cleared = [];
+    for (let i = 0; i < 6 * TICKS_PER_SECOND && !world.finished; i++) {
+      world.step();
+      cleared.push(...world.drainEvents());
+    }
+    assert.equal(cleared.length, threeStraight.count);
+    assert.deepEqual(cleared, [
+      { kind: 'ring-pass', cleared: 1, total: 3 },
+      { kind: 'ring-pass', cleared: 2, total: 3 },
+      { kind: 'ring-pass', cleared: 3, total: 3 },
+    ]);
+    assert.deepEqual(world.drainEvents(), []);
+  }
+
+  const idle = createWorld({ ...straight, vx: 0, vy: 0 }, 17);
+  idle.step();
+  assert.deepEqual(idle.drainEvents(), []);
+});

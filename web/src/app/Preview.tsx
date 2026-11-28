@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createClock, TICKS_PER_SECOND } from '../simulation/clock';
-import type { Parameters, Run } from '../simulation/preset';
+import type { Parameters, Run, SimEvent } from '../simulation/preset';
 import { parseSeed, randomSeed } from '../simulation/seed';
 import { MP4_PROFILE as FRAME } from '../media/profile';
 import { Icon } from '../ui/Icon';
@@ -42,23 +42,26 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => b
 
 function readStats(run: Run) { return { tick: run.tick, finished: run.finished, remaining: run.status, resultLabel: run.resultLabel }; }
 
-export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped }: {
+export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped, onEvents, onStep }: {
   run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
   setSeed: (value: number) => boolean; togglePlay: () => void; restart: () => void; stopped: () => void;
+  onEvents?: (events: readonly SimEvent[]) => void; onStep?: () => void;
 }) {
   const lang = useLang();
   const t = uiText[lang];
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(visual);
+  const latestEvents = useRef(onEvents);
   const [stats, setStats] = useState(() => readStats(run));
   const [failure, setFailure] = useState(false);
   const [speed, setSpeed] = useState(1);
 
   useLayoutEffect(() => {
     latest.current = visual;
+    latestEvents.current = onEvents;
     try { drawFrame(canvas.current!, run, visual); setFailure(false); }
     catch { setFailure(true); }
-  }, [run, visual]);
+  }, [run, visual, onEvents]);
 
   useLayoutEffect(() => { setStats(readStats(run)); }, [run, playing]);
 
@@ -70,6 +73,8 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
       if (document.hidden) return;
       const tick = run.tick;
       clock.frame(now, speed, () => run.step());
+      const events = run.drainEvents?.();
+      if (events?.length) latestEvents.current?.(events);
       if (run.tick !== tick) drawFrame(canvas.current!, run, latest.current);
       if (run.finished || now - lastStats >= 100) { setStats(readStats(run)); lastStats = now; }
       if (run.finished) { stopped(); return; }
@@ -86,7 +91,10 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
   }, [run, speed, playing, failure, stopped]);
 
   function step() {
+    onStep?.();
     run.step();
+    const events = run.drainEvents?.();
+    if (events?.length) latestEvents.current?.(events);
     drawFrame(canvas.current!, run, latest.current);
     setStats(readStats(run));
   }

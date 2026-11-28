@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import type { SoundConfig, SoundPreset } from '../media/audio';
+import { DEFAULT_SOUND } from '../media/audio';
 import type { Field as FieldSpec, Parameters, Preset } from '../simulation/preset';
 import type { Variation } from '../simulation/variation';
 import { Icon } from '../ui/Icon';
@@ -57,19 +59,75 @@ function InspectorField({ field, value, locked, change, toggleLock }: {
   </div>;
 }
 
-export type InspectorSection = FieldSpec['mode'];
+const SOUND_PRESETS: readonly SoundPreset[] = ['none', 'pop', 'chime', 'pluck', 'arcade', 'custom'];
+
+function SoundPanel({ sound, error, onChange, onFile, onTest }: {
+  sound: SoundConfig; error?: string;
+  onChange: (next: SoundConfig) => void;
+  onFile: (file: File) => void;
+  onTest: () => void;
+}) {
+  const presetId = useId();
+  const volumeId = useId();
+  const fileId = useId();
+  const t = uiText[useLang()];
+  const pct = Math.round(sound.volume * 100);
+  const canTest = sound.preset !== 'none' && (sound.preset !== 'custom' || Boolean(sound.customBuffer));
+  return <div className="parameter-list">
+    <div className="parameter">
+      <div className="parameter-heading"><label htmlFor={presetId}>{t.soundPresetLabel}</label></div>
+      <div className="sound-row">
+        <select id={presetId} value={sound.preset} onChange={(e) => onChange({ ...sound, preset: e.target.value as SoundPreset })}>
+          {SOUND_PRESETS.map((key) => <option key={key} value={key}>{t.soundPresets[key]}</option>)}
+        </select>
+        <button type="button" className="button tonal" disabled={!canTest} onClick={onTest}>
+          <Icon name="volume" /> {t.soundTest}
+        </button>
+      </div>
+    </div>
+    <div className="parameter">
+      <div className="parameter-heading"><label htmlFor={fileId}>{sound.customName ? t.soundReplace : t.soundUpload}</label></div>
+      <div className="sound-row">
+        <label className="button tonal sound-upload">
+          <span>{sound.customName ? t.soundReplace : t.soundUpload}</span>
+          <input id={fileId} type="file" accept="audio/*" onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onFile(file);
+            e.target.value = '';
+          }} />
+        </label>
+        <span className="sound-file" title={sound.customName || t.soundNoFile}>{sound.customName || t.soundNoFile}</span>
+      </div>
+      {error && <p className="notice error" role="alert">{error}</p>}
+    </div>
+    <div className="parameter">
+      <div className="parameter-heading"><label id={`${volumeId}-label`} htmlFor={volumeId}>{t.soundVolume}<small> · %</small></label></div>
+      <div className="numeric">
+        <input id={volumeId} type="range" aria-labelledby={`${volumeId}-label`} aria-valuetext={`${pct}%`}
+          style={{ backgroundImage: `linear-gradient(to right, var(--md-sys-color-primary) ${pct}%, var(--md-sys-color-secondary-container) 0)` }}
+          min={0} max={100} step={5} value={pct}
+          onChange={(e) => onChange({ ...sound, volume: +e.target.value / 100 })} />
+        <output className="numeric-value" htmlFor={volumeId}>{pct}%</output>
+      </div>
+    </div>
+  </div>;
+}
+
+export type InspectorSection = FieldSpec['mode'] | 'sound';
 export type InspectorLevel = 'simple' | 'expert';
 const sectionMeta = [
   { mode: 'reset', icon: 'sliders' },
   { mode: 'live', icon: 'sun' },
 ] as const;
 
-export function Inspector({ preset, params, locked, error, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset }: {
+export function Inspector({ preset, params, locked, error, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound }: {
   preset: Preset; params: Parameters; locked: ReadonlySet<string>; error: string;
   section: InspectorSection; selectSection: (section: InspectorSection) => void;
   level: InspectorLevel; selectLevel: (level: InspectorLevel) => void;
   change: (key: string, value: number | string) => void; toggleLock: (key: string) => void;
   randomize: (scope: Variation) => void; reset: () => void;
+  sound?: SoundConfig; soundError?: string;
+  onSoundChange?: (next: SoundConfig) => void; onSoundFile?: (file: File) => void; onTestSound?: () => void;
 }) {
   const [scope, setScope] = useState<Variation>('all');
   const sectionName = useId();
@@ -84,7 +142,11 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
     ...t.sections[item.mode],
     fields: fields.filter(([, field]) => field.mode === item.mode),
   })).filter((item) => item.fields.length > 0);
-  const active = available.find((item) => item.mode === section) ?? available[0];
+  const tabs: Array<{ mode: InspectorSection; icon: 'sliders' | 'sun' | 'volume'; label: string; note: string }> = [
+    ...available,
+    ...(preset.passSound ? [{ mode: 'sound' as const, icon: 'volume' as const, ...t.sections.sound }] : []),
+  ];
+  const active = tabs.find((item) => item.mode === section) ?? tabs[0];
   return <aside className="inspector panel" aria-label={t.inspector}>
     <header className="inspector-heading"><div><p className="eyebrow"><Icon name="sliders" /> {t.sceneSettings}</p><h2>{t.inspector}</h2></div>
       <button className="icon-button subtle" type="button" onClick={reset} title={t.resetAll} aria-label={t.resetAll}><Icon name="restart" /></button></header>
@@ -98,8 +160,8 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
         {level === id && <Icon name="check" />} {t.levels[id]}
       </label>)}
     </div>
-    {available.length > 1 && <div className="inspector-sections connected" role="radiogroup" aria-label={t.sectionAria}>
-      {available.map(({ mode, icon, label }) => <label key={mode} className="button tonal inspector-section">
+    {tabs.length > 1 && <div className="inspector-sections connected" role="radiogroup" aria-label={t.sectionAria}>
+      {tabs.map(({ mode, icon, label }) => <label key={mode} className="button tonal inspector-section">
         <input type="radio" name={sectionName} checked={active?.mode === mode} onChange={() => selectSection(mode)} />
         <Icon name={active?.mode === mode ? 'check' : icon} /> {label}
       </label>)}
@@ -113,5 +175,8 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
           value={params[key]!} locked={locked.has(key)} change={(value) => change(key, value)} toggleLock={() => toggleLock(key)} />)}</div>
       </details>)}
     </div>)}
+    {preset.passSound && onSoundChange && onSoundFile && onTestSound && <div hidden={active?.mode !== 'sound'}>
+      <SoundPanel sound={sound} error={soundError} onChange={onSoundChange} onFile={onSoundFile} onTest={onTestSound} />
+    </div>}
   </aside>;
 }

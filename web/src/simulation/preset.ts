@@ -7,6 +7,8 @@ export type Schema = Readonly<Record<string, Field>>;
 type Value<F extends Field> = F extends NumberField ? number : string;
 export type Parameters<S extends Schema = Schema> = { -readonly [K in keyof S]: Value<S[K]> };
 
+export type SimEvent = { kind: 'ring-pass'; cleared: number; total: number };
+
 export type Run = {
   readonly tick: number;
   readonly finished: boolean;
@@ -14,6 +16,7 @@ export type Run = {
   readonly status: readonly [number, number];
   step(): void;
   draw(ctx: CanvasRenderingContext2D, visual: Parameters, frameTick?: number): void;
+  drainEvents?(): readonly SimEvent[];
 };
 
 export type Preset = {
@@ -23,6 +26,7 @@ export type Preset = {
   description: string;
   schema: Schema;
   statusLabel: string;
+  passSound?: boolean;
   /** Never finishes: «until finish» export is unavailable. */
   endless?(params: Parameters): boolean;
   validate(params: Parameters): string | null;

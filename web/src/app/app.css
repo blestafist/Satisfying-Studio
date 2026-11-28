@@ -133,6 +133,13 @@
 .color-control { justify-content: start; }
 .color-control input { width: 3.25rem; min-height: 3rem; background: var(--md-sys-color-surface-container-high); border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-shape-medium); }
 .color-control output { font-family: monospace; color: var(--md-sys-color-on-surface-variant); }
+.sound-row { display: flex; gap: .5rem; align-items: center; }
+.sound-row select { flex: 1 1 auto; min-width: 0; }
+.sound-row .button { flex: none; padding-inline: .85rem; }
+.sound-upload { position: relative; overflow: hidden; cursor: pointer; }
+.sound-upload input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.sound-upload:has(:focus-visible) { outline: 2px solid var(--md-sys-color-tertiary); outline-offset: 2px; }
+.sound-file { font-size: .8125rem; color: var(--md-sys-color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .export-dialog, .sheet {
   width: min(32rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1.5rem;

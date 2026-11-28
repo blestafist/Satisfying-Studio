@@ -29,6 +29,7 @@ function createRingRun(params: RingParameters, seed: number, draw: typeof drawRi
     get finished() { return world.finished; },
     get status() { return [world.cleared, world.rings.length] as const; },
     step: world.step,
+    drainEvents: world.drainEvents,
     draw(ctx, visual, frameTick = world.tick) {
       draw(ctx, world, params, visual, frameTick);
     },
@@ -39,7 +40,7 @@ export const presets = [definePreset(schema, {
   id: 'ring-escape', version: 1,
   name: 'Побег из колец',
   description: 'Шарик ищет выход из спирали вращающихся дуг.',
-  statusLabel: 'Колец пройдено', validate,
+  statusLabel: 'Колец пройдено', passSound: true, validate,
   create: (params, seed) => createRingRun(params, seed, drawRingEscape),
 }), definePreset(fanSchema, {
   id: 'particle-fans', version: 1,
@@ -65,7 +66,7 @@ export const presets = [definePreset(schema, {
   id: 'neon-rings', version: 1,
   name: 'Неоновые кольца',
   description: 'Светящиеся дуги переливаются, а шарик рисует шлейф.',
-  statusLabel: 'Колец пройдено', validate,
+  statusLabel: 'Колец пройдено', passSound: true, validate,
   create: (params, seed) => createRingRun(params, seed, drawNeonRings),
 }), definePreset(trapSchema, {
   id: 'rotating-traps', version: 1,

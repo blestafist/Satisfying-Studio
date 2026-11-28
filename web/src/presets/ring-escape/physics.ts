@@ -1,4 +1,5 @@
 import { STEP } from '../../simulation/clock.ts';
+import type { SimEvent } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
 import { contactRadius } from './schema.ts';
 import type { RingParameters } from './schema.ts';
@@ -81,7 +82,8 @@ export function createWorld(p: RingParameters, seed: number) {
   const substeps = Math.ceil((p.cap + rimSpeed) * STEP / (0.4 * thickness));
   const dt = STEP / substeps;
   const damping = Math.exp(-p.drag * dt);
-  const world = { rings, balls, tick: 0, cleared: 0, finished: false, step };
+  const events: SimEvent[] = [];
+  const world = { rings, balls, tick: 0, cleared: 0, finished: false, step, drainEvents: () => events.splice(0) };
 
   function step() {
     if (world.finished) return;
@@ -111,6 +113,7 @@ export function createWorld(p: RingParameters, seed: number) {
           if (!ring.cleared) {
             ring.cleared = true;
             world.cleared++;
+            events.push({ kind: 'ring-pass', cleared: world.cleared, total: rings.length });
             if (p.outcome !== 'keep') ring.removedAt = world.tick;
             if (p.direction === 'reverse') for (const other of rings) other.speed = -other.speed;
           }

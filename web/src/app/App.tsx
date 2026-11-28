@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createSoundEngine, DEFAULT_SOUND, MAX_AUDIO_BYTES } from '../media/audio';
+import type { SoundConfig } from '../media/audio';
 import { defaults } from '../simulation/preset';
-import type { Parameters } from '../simulation/preset';
+import type { Parameters, SimEvent } from '../simulation/preset';
 import { presets } from '../simulation/registry';
 import { DEFAULT_SEED, randomSeed } from '../simulation/seed';
 import { vary } from '../simulation/variation';
@@ -37,7 +39,14 @@ export function App() {
   const [level, setLevel] = useState<InspectorLevel>('simple');
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('dark');
   const [lang, setLang] = useState<Lang>('ru');
+  const [sound, setSound] = useState<SoundConfig>(DEFAULT_SOUND);
+  const [soundError, setSoundError] = useState<'' | 'soundTooLarge' | 'soundDecodeError'>('');
+  const soundEngine = useMemo(() => createSoundEngine(), []);
+  const latestSound = useRef(sound);
+  latestSound.current = sound;
   const t = uiText[lang];
+
+  useEffect(() => () => soundEngine.dispose(), [soundEngine]);
 
   useEffect(() => {
     const media = matchMedia(compactLayout);
@@ -97,10 +106,48 @@ export function App() {
 
   const stop = useCallback(() => setPlaying(false), []);
   const restart = useCallback(() => setRun(preset.create(params, seed)), [preset, params, seed]);
+  const unlockIfSoundEnabled = useCallback(() => {
+    if (preset.passSound && latestSound.current.preset !== 'none') soundEngine.unlock();
+  }, [preset.passSound, soundEngine]);
   const togglePlay = useCallback(() => {
-    if (run.finished) { restart(); setPlaying(true); }
-    else setPlaying((value) => !value);
-  }, [run, restart]);
+    if (run.finished) { unlockIfSoundEnabled(); restart(); setPlaying(true); }
+    else {
+      if (!playing) unlockIfSoundEnabled();
+      setPlaying((value) => !value);
+    }
+  }, [run, playing, restart, unlockIfSoundEnabled]);
+
+  const handleEvents = useCallback((events: readonly SimEvent[]) => {
+    if (!preset.passSound) return;
+    for (const event of events) {
+      if (event.kind === 'ring-pass') soundEngine.play(latestSound.current, event.cleared - 1);
+    }
+  }, [preset.passSound, soundEngine]);
+
+  const handleSoundChange = useCallback((next: SoundConfig) => {
+    setSoundError('');
+    if (next.preset !== 'none') soundEngine.unlock();
+    setSound(next);
+  }, [soundEngine]);
+
+  const handleSoundFile = useCallback(async (file: File) => {
+    if (file.size > MAX_AUDIO_BYTES) { setSoundError('soundTooLarge'); return; }
+    soundEngine.unlock();
+    try {
+      const raw = await file.arrayBuffer();
+      const decoded = await soundEngine.decodeCustom(raw);
+      if (!decoded) { setSoundError('soundDecodeError'); return; }
+      setSoundError('');
+      setSound((prev) => ({ ...prev, preset: 'custom', customBuffer: raw, customName: file.name }));
+    } catch {
+      setSoundError('soundDecodeError');
+    }
+  }, [soundEngine]);
+
+  const handleTestSound = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.play(latestSound.current, 0);
+  }, [soundEngine]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -117,12 +164,14 @@ export function App() {
   const translatedError = error === 'seedRejected' ? t.seedRejected
     : error === 'variationRejected' ? t.variationRejected
     : error ? translateMessage(error, lang, preset.id, preset.schema) : '';
+  const translatedSoundError = soundError ? t[soundError] : '';
   const activePresetText = translatePreset(preset.id, preset, lang);
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
   const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError}
     section={section} selectSection={setSection} level={level} selectLevel={setLevel}
     change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
-    reset={() => apply(defaults(preset.schema), DEFAULT_SEED)} />;
+    reset={() => apply(defaults(preset.schema), DEFAULT_SEED)}
+    sound={sound} soundError={translatedSoundError} onSoundChange={handleSoundChange} onSoundFile={handleSoundFile} onTestSound={handleTestSound} />;
 
   return <LangContext.Provider value={lang}>
     <header className="app-bar">
@@ -150,7 +199,8 @@ export function App() {
       </div> : picker}
       <div className="editor">
         <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={activePresetText.statusLabel} seedKey={preset.id} title={activePresetText.name}
-          setSeed={(value) => value === seed || applySeed(value)} togglePlay={togglePlay} restart={restart} stopped={stop} />
+          setSeed={(value) => value === seed || applySeed(value)} togglePlay={togglePlay} restart={restart} stopped={stop}
+          onEvents={handleEvents} onStep={unlockIfSoundEnabled} />
         {!compact && inspector}
       </div>
     </main>
