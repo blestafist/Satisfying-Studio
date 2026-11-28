@@ -49,3 +49,19 @@ test('ball grows up to arena radius and finishes when filling circle; zero growt
   for (let i = 0; i < 6 * TICKS_PER_SECOND; i++) settled.step();
   assert.ok(settled.bounces < 15, `too many debounced bounces while settling: ${settled.bounces}`);
 });
+
+test('wall slide parameter switches smoothly between elastic bounce and circular gliding', () => {
+  assert.equal(preset.schema.bounce.visible?.(base), true);
+  assert.equal(preset.schema.bounce.visible?.({ ...base, slide: 100 }), false);
+
+  const gliding = createWorld({ ...base, slide: 100, speed: 420, gravity: 520, growth: 0.5 }, 42017);
+  let rimTicks = 0;
+  for (let i = 0; i < 6 * TICKS_PER_SECOND; i++) {
+    gliding.step();
+    const wall = gliding.maxR - gliding.ball.r;
+    if (Math.hypot(gliding.ball.x, gliding.ball.y) >= wall - 2) rimTicks++;
+  }
+  assert.ok(rimTicks > 90, `expected ball to glide along the circle rim, got ${rimTicks} rim ticks`);
+  assert.ok(gliding.bounces >= 2, `expected rim glide/impact events to trigger growth & color updates`);
+  assert.ok(gliding.ball.r > base.radius);
+});

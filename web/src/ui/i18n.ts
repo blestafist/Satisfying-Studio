@@ -148,6 +148,7 @@ const labelEn: Record<string, string> = {
   arcColor: 'Arc color',
   // Rainbow Tube
   growth: 'Growth per hit',
+  slide: 'Wall slide',
   trailStyle: 'Trail style',
   ringSync: 'Ring color',
   ringColor: 'Ring tint',
@@ -223,6 +224,7 @@ const hintEn: Record<string, string> = {
   'Лишние копии не создаются; лимит сам по себе не завершает сцену.': 'Extra copies are skipped; reaching the budget does not end the scene.',
   'Увеличивает шарик при каждом отскоке от круга; 0 — постоянный размер.': 'Grows the ball on each circle bounce; 0 keeps size constant.',
   'Сколько секунд сохраняется след позади шарика.': 'How many seconds of trail remain behind the ball.',
+  '0% — упругие отскоки, 100% — плавное скольжение по дуге.': '0% uses elastic bounces; 100% glides smoothly along the circle.',
 };
 
 const optionEn: Record<string, Record<string, string>> = {

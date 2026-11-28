@@ -27,11 +27,26 @@ export function createWorld(p: TubeParameters, seed: number) {
   const events: SimEvent[] = [];
   const substeps = Math.max(4, Math.ceil((p.cap + Math.abs(p.gravity) * STEP) * STEP / Math.max(2, p.radius * 0.35)));
   const dt = STEP / substeps;
+  const slideRatio = p.slide / 100;
+  let slideArc = 0;
   const world = { ball, trail, tick: 0, bounces: 0, lastBounceTick: 0, maxR, finished: false, step, drainEvents: () => events.splice(0) };
 
   function limit() {
     const speed = Math.hypot(ball.vx, ball.vy);
     if (speed > p.cap) { ball.vx *= p.cap / speed; ball.vy *= p.cap / speed; }
+  }
+
+  function recordRimEvent(nx: number, ny: number) {
+    world.lastBounceTick = world.tick;
+    world.bounces++;
+    if (p.growth > 0) {
+      ball.r = Math.min(maxR, ball.r + p.growth);
+      const nextWall = Math.max(0, maxR - ball.r);
+      ball.x = nx * nextWall;
+      ball.y = ny * nextWall;
+      if (ball.r >= maxR - 0.01) world.finished = true;
+    }
+    events.push({ kind: 'ring-pass', cleared: world.bounces, total: 0 });
   }
 
   function step() {
@@ -56,25 +71,32 @@ export function createWorld(p: TubeParameters, seed: number) {
         if (outward > 0) {
           const isImpact = outward >= IMPACT_SPEED_THRESHOLD && world.tick - world.lastBounceTick >= IMPACT_COOLDOWN_TICKS;
           const tx = ball.vx - outward * nx, ty = ball.vy - outward * ny;
-          const bounceSpeed = p.bounce * outward + (isImpact ? p.boost : 0);
-          ball.vx = tx * (1 - p.friction) - bounceSpeed * nx;
-          ball.vy = ty * (1 - p.friction) - bounceSpeed * ny;
+          const tSpeed = Math.hypot(tx, ty);
+          const ux = tSpeed > 1e-6 ? tx / tSpeed : -ny * side;
+          const uy = tSpeed > 1e-6 ? ty / tSpeed : nx * side;
+          const restitution = p.bounce * (1 - slideRatio);
+          const normalImpulse = restitution * outward + (isImpact ? (1 - slideRatio) * p.boost : 0);
+          const tangentGain = isImpact ? slideRatio * (0.85 * outward + p.boost) : 0;
+          const glideSpeed = tSpeed * (1 - p.friction) + tangentGain;
+          ball.vx = ux * glideSpeed - normalImpulse * nx;
+          ball.vy = uy * glideSpeed - normalImpulse * ny;
           limit();
 
           if (isImpact) {
-            world.lastBounceTick = world.tick;
-            world.bounces++;
-            if (p.growth > 0) {
-              ball.r = Math.min(maxR, ball.r + p.growth);
-              const nextWall = Math.max(0, maxR - ball.r);
-              ball.x = nx * nextWall;
-              ball.y = ny * nextWall;
-              if (ball.r >= maxR - 0.01) world.finished = true;
-            }
-            events.push({ kind: 'ring-pass', cleared: world.bounces, total: 0 });
+            slideArc = 0;
+            recordRimEvent(nx, ny);
             if (world.finished) break;
+          } else if (slideRatio > 0.25 && wall > 1) {
+            slideArc += (glideSpeed * dt) / wall;
+            if (slideArc >= Math.PI && world.tick - world.lastBounceTick >= IMPACT_COOLDOWN_TICKS) {
+              slideArc = 0;
+              recordRimEvent(nx, ny);
+              if (world.finished) break;
+            }
           }
         }
+      } else {
+        slideArc = 0;
       }
     }
 
