@@ -146,6 +146,11 @@ const labelEn: Record<string, string> = {
   action4: 'Trigger 4',
   maxBalls: 'Ball budget',
   arcColor: 'Arc color',
+  // Rainbow Tube
+  growth: 'Growth per hit',
+  trailStyle: 'Trail style',
+  ringSync: 'Ring color',
+  ringColor: 'Ring tint',
 };
 
 const presetFieldOverrides: Record<string, Record<string, string>> = {
@@ -179,6 +184,15 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
     sparks: 'Particles per cell',
     glow: 'Ball glow',
   },
+  'rainbow-tube': {
+    arena: 'Circle radius',
+    thickness: 'Ring thickness',
+    radius: 'Initial radius',
+    speed: 'Initial speed',
+    friction: 'Ring friction',
+    hueSpeed: 'Rainbow shift',
+    hueShift: 'Initial hue',
+  },
   'ball-multiplier': {
     spin: 'Arc rotation',
     balls: 'Initial ball count',
@@ -207,6 +221,8 @@ const hintEn: Record<string, string> = {
   'Ноль — без восстановления: сцена завершается, когда поле разрушено.': 'Zero disables regeneration: the scene ends once the field is cleared.',
   'После срабатывания триггер молчит это время; удержание внутри не срабатывает повторно.': 'Trigger ignores re-entry for this duration; staying inside does not refire.',
   'Лишние копии не создаются; лимит сам по себе не завершает сцену.': 'Extra copies are skipped; reaching the budget does not end the scene.',
+  'Увеличивает шарик при каждом отскоке от круга; 0 — постоянный размер.': 'Grows the ball on each circle bounce; 0 keeps size constant.',
+  'Сколько секунд сохраняется след позади шарика.': 'How many seconds of trail remain behind the ball.',
 };
 
 const optionEn: Record<string, Record<string, string>> = {
@@ -255,6 +271,8 @@ const optionEn: Record<string, Record<string, string>> = {
     noise: 'Noise',
   },
   reverse: { forward: 'Forward', reverse: 'Reverse' },
+  trailStyle: { tube: '3D tube', ribbon: 'Solid ribbon', dots: 'Dots' },
+  ringSync: { bounceHue: 'Change on hit', fixed: 'Custom color' },
   action1: { remove: '−1 (remove ball)', split: 'Split', color: 'Change color', speed: 'Speed up' },
   action2: { remove: '−1 (remove ball)', split: 'Split', color: 'Change color', speed: 'Speed up' },
   action3: { remove: '−1 (remove ball)', split: 'Split', color: 'Change color', speed: 'Speed up' },
@@ -296,6 +314,11 @@ const presetEn: Record<string, { name: string; description: string; statusLabel:
     name: 'Ball Multiplier',
     description: 'Balls drop through arcs and multiply on colored triggers.',
     statusLabel: 'Balls / budget',
+  },
+  'rainbow-tube': {
+    name: 'Rainbow Trail',
+    description: 'A ball glides and bounces inside a circle, growing on impact and weaving a 3D rainbow mesh.',
+    statusLabel: 'Ball radius',
   },
 };
 
@@ -550,6 +573,8 @@ const staticMessages: Record<string, string> = {
   'Ничья: все шарики выбыли на одном шаге.': 'Draw: all balls were eliminated on the same tick.',
   'Лимит времени: победитель не определён.': 'Time limit: no winner.',
   'Поле полностью разрушено.': 'Field completely destroyed.',
+  'Шарик не помещается в круге.': 'The ball does not fit inside the circle.',
+  'Шарик заполнил круг.': 'The ball filled the circle.',
 };
 
 export function translateMessage(message: string, lang: Lang, presetId?: string, schema?: Schema): string {

@@ -1,0 +1,98 @@
+import { STEP, TICKS_PER_SECOND } from '../../simulation/clock.ts';
+import type { SimEvent } from '../../simulation/preset.ts';
+import { seededRandom } from '../../simulation/seed.ts';
+import { maxBallRadius, schema } from './schema.ts';
+import type { TubeParameters } from './schema.ts';
+
+export const TAU = Math.PI * 2;
+const TRAIL_MAX_TICKS = schema.trail.max * TICKS_PER_SECOND;
+const IMPACT_SPEED_THRESHOLD = 25;
+const IMPACT_COOLDOWN_TICKS = 6;
+
+export type TrailSample = { x: number; y: number; r: number; tick: number };
+
+export function createWorld(p: TubeParameters, seed: number) {
+  const random = seededRandom(seed);
+  const maxR = maxBallRadius(p);
+  const side = random() < 0.5 ? -1 : 1;
+  const heading = (0.18 + random() * 0.48) * side;
+  const ball = {
+    x: side * Math.min(26, p.arena * 0.12) * (0.5 + random() * 0.7),
+    y: -p.arena * (0.28 + random() * 0.12),
+    vx: p.speed * Math.sin(heading),
+    vy: -p.speed * Math.cos(heading) * 0.25,
+    r: p.radius,
+  };
+  const trail: TrailSample[] = [{ x: ball.x, y: ball.y, r: ball.r, tick: 0 }];
+  const events: SimEvent[] = [];
+  const substeps = Math.max(4, Math.ceil((p.cap + Math.abs(p.gravity) * STEP) * STEP / Math.max(2, p.radius * 0.35)));
+  const dt = STEP / substeps;
+  const world = { ball, trail, tick: 0, bounces: 0, lastBounceTick: 0, maxR, finished: false, step, drainEvents: () => events.splice(0) };
+
+  function limit() {
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed > p.cap) { ball.vx *= p.cap / speed; ball.vy *= p.cap / speed; }
+  }
+
+  function step() {
+    if (world.finished) return;
+    world.tick++;
+    const prevX = ball.x, prevY = ball.y, prevR = ball.r;
+
+    for (let s = 0; s < substeps; s++) {
+      ball.vy += p.gravity * dt;
+      limit();
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      const wall = Math.max(0, maxR - ball.r);
+      const dist = Math.hypot(ball.x, ball.y);
+      if (dist >= wall) {
+        const nx = dist > 1e-9 ? ball.x / dist : 0;
+        const ny = dist > 1e-9 ? ball.y / dist : 1;
+        ball.x = nx * wall;
+        ball.y = ny * wall;
+        const outward = ball.vx * nx + ball.vy * ny;
+        if (outward > 0) {
+          const isImpact = outward >= IMPACT_SPEED_THRESHOLD && world.tick - world.lastBounceTick >= IMPACT_COOLDOWN_TICKS;
+          const tx = ball.vx - outward * nx, ty = ball.vy - outward * ny;
+          const bounceSpeed = p.bounce * outward + (isImpact ? p.boost : 0);
+          ball.vx = tx * (1 - p.friction) - bounceSpeed * nx;
+          ball.vy = ty * (1 - p.friction) - bounceSpeed * ny;
+          limit();
+
+          if (isImpact) {
+            world.lastBounceTick = world.tick;
+            world.bounces++;
+            if (p.growth > 0) {
+              ball.r = Math.min(maxR, ball.r + p.growth);
+              const nextWall = Math.max(0, maxR - ball.r);
+              ball.x = nx * nextWall;
+              ball.y = ny * nextWall;
+              if (ball.r >= maxR - 0.01) world.finished = true;
+            }
+            events.push({ kind: 'ring-pass', cleared: world.bounces, total: 0 });
+            if (world.finished) break;
+          }
+        }
+      }
+    }
+
+    const moveDist = Math.hypot(ball.x - prevX, ball.y - prevY);
+    const maxStep = Math.max(4, ball.r * 0.45);
+    const segments = Math.min(4, Math.max(1, Math.ceil(moveDist / maxStep)));
+    for (let k = 1; k <= segments; k++) {
+      const f = k / segments;
+      trail.push({
+        x: prevX + (ball.x - prevX) * f,
+        y: prevY + (ball.y - prevY) * f,
+        r: prevR + (ball.r - prevR) * f,
+        tick: world.tick,
+      });
+    }
+    const cutoff = world.tick - TRAIL_MAX_TICKS;
+    while (trail.length > 1 && trail[0]!.tick < cutoff) trail.shift();
+  }
+
+  return world;
+}

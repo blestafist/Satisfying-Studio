@@ -19,6 +19,9 @@ import { drawRainbowField } from '../presets/rainbow-destruction/render.ts';
 import { schema as multiplierSchema, validate as validateMultiplier } from '../presets/ball-multiplier/schema.ts';
 import { createWorld as createMultiplier } from '../presets/ball-multiplier/physics.ts';
 import { drawBallMultiplier } from '../presets/ball-multiplier/render.ts';
+import { schema as tubeSchema, validate as validateTube } from '../presets/rainbow-tube/schema.ts';
+import { createWorld as createTube } from '../presets/rainbow-tube/physics.ts';
+import { drawRainbowTube } from '../presets/rainbow-tube/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -131,6 +134,24 @@ export const presets = [definePreset(schema, {
       get resultLabel() { return world.finished ? `Шариков не осталось. Пик — ${world.peak}.` : undefined; },
       step: world.step,
       draw(ctx, visual, frameTick = world.tick, background) { drawBallMultiplier(ctx, world, params, visual, frameTick, background); },
+    };
+  },
+}), definePreset(tubeSchema, {
+  id: 'rainbow-tube', version: 1,
+  name: 'Радужный след',
+  description: 'Шарик скользит и рикошетит внутри круга, растёт при ударах и плетет 3D-узор.',
+  statusLabel: 'Радиус шарика', passSound: true, validate: validateTube,
+  endless: (params) => Number(params.growth) <= 0,
+  create(params, seed) {
+    const world = createTube(params, seed);
+    return {
+      get tick() { return world.tick; },
+      get finished() { return world.finished; },
+      get status() { return [Math.round(world.ball.r), Math.round(world.maxR)] as const; },
+      get resultLabel() { return world.finished ? 'Шарик заполнил круг.' : undefined; },
+      step: world.step,
+      drainEvents: world.drainEvents,
+      draw(ctx, visual, frameTick = world.tick, background) { drawRainbowTube(ctx, world, params, visual, frameTick, background); },
     };
   },
 })] as const;
