@@ -9,7 +9,7 @@ export type SoundConfig = {
 
 export const DEFAULT_SOUND: SoundConfig = {
   preset: 'none',
-  volume: 80,
+  volume: 0.8,
   customBuffer: null,
   customName: '',
 };
@@ -132,7 +132,7 @@ export function createSoundEngine() {
     if (activeVoices >= MAX_VOICES) return;
     const ready = unlock();
     if (!ready) return;
-    ready.master.gain.setValueAtTime(Math.min(1, Math.max(0, config.volume / 100)), ready.ctx.currentTime);
+    ready.master.gain.setValueAtTime(Math.min(1, Math.max(0, config.volume)), ready.ctx.currentTime);
 
     if (config.preset === 'custom') {
       if (!config.customBuffer) return;
