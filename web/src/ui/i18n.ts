@@ -43,9 +43,6 @@ const groupEn: Record<string, string> = {
   'Цвет и частицы': 'Color & Particles',
   'Арена и дуги': 'Arena & Arcs',
   'Триггеры': 'Triggers',
-  'Спираль': 'Spiral',
-  'Узлы и шарики': 'Nodes & Balls',
-  'Цвет и эффекты': 'Color & Effects',
 };
 
 const labelEn: Record<string, string> = {
@@ -155,14 +152,6 @@ const labelEn: Record<string, string> = {
   trailStyle: 'Trail style',
   ringSync: 'Ring color',
   ringColor: 'Ring tint',
-  // Spiral Breaker
-  turns: 'Spiral turns',
-  nodeSpacing: 'Node spacing',
-  nodeRadius: 'Node size',
-  ballRadius: 'Ball radius',
-  spiralColor: 'Spiral color',
-  nodeColor: 'Node color',
-  diamondSpeed: 'Crystal rotation',
 };
 
 const presetFieldOverrides: Record<string, Record<string, string>> = {
@@ -204,13 +193,6 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
     friction: 'Ring friction',
     hueSpeed: 'Rainbow shift',
     hueShift: 'Initial hue',
-  },
-  'spiral-breaker': {
-    thickness: 'Wall thickness',
-    speed: 'Ball speed',
-    hueSpeed: 'Crystal hue shift',
-    sparks: 'Sparks per node',
-    sparkLife: 'Spark lifetime',
   },
   'ball-multiplier': {
     spin: 'Arc rotation',
@@ -384,24 +366,6 @@ const hintEn: Record<string, string> = {
   'Меняется ли цвет круга при каждом ударе или задан вручную.': 'Whether the outer circle updates its hue on impact or uses a fixed color.',
   'Фиксированный цвет контура круга.': 'Fixed outline color for the outer circle.',
   'Сила неонового свечения круга и шарика.': 'Neon glow intensity on the outer circle and ball.',
-  'Сколько концентрических витков образует коридор спирали.': 'How many concentric turns form the spiral corridor.',
-  'Радиус свободного центра вокруг вращающегося кристалла.': 'Clear center radius around the spinning crystal.',
-  'Наружный размер спирали и внешней границы.': 'Outer radius of the spiral and enclosing wall.',
-  'Толщина светящейся стенки спирали.': 'Stroke thickness of the glowing spiral wall.',
-  'Шаг сетки синих узлов внутри коридора спирали.': 'Grid spacing of blue nodes inside the spiral corridor.',
-  'Радиус каждого разрушаемого синего узла.': 'Radius of each destructible blue node.',
-  'Сколько белых шариков мчится по виткам спирали.': 'Number of white balls racing through the spiral turns.',
-  'Размер шариков, пробивающих узлы.': 'Size of the balls smashing through nodes.',
-  'Постоянная скорость движения шариков внутри спирали.': 'Constant speed of the balls inside the spiral.',
-  'Дополнительное вертикальное ускорение (0 — чистое скольжение по виткам).': 'Extra vertical gravity (0 gives pure spiral gliding).',
-  'Цвет светящихся стенок спирали.': 'Color of the glowing spiral walls.',
-  'Заливка и контур тёмно-синих узлов внутри спирали.': 'Fill and rim color of the blue nodes inside the spiral.',
-  'Цвет бегущих шариков.': 'Color of the racing balls.',
-  'Скорость вращения 3D-кристалла в центре спирали.': 'Rotation speed of the center 3D crystal.',
-  'Скорость смены неоновых оттенков у центрального кристалла.': 'Rainbow hue cycling rate of the center crystal.',
-  'Сколько голубых частиц разлетается при разрушении каждого узла.': 'Number of light-blue particles scattered per broken node.',
-  'Длительность затухания разлетающихся частиц.': 'Fade lifetime of scattered particles.',
-  'Яркость неонового ореола спирали, кристалла и шариков.': 'Neon glow intensity on the spiral, crystal, and balls.',
 };
 
 const optionEn: Record<string, Record<string, string>> = {
@@ -498,11 +462,6 @@ const presetEn: Record<string, { name: string; description: string; statusLabel:
     name: 'Rainbow Trail',
     description: 'A ball glides and bounces inside a circle, growing on impact and weaving a 3D rainbow mesh.',
     statusLabel: 'Ball radius',
-  },
-  'spiral-breaker': {
-    name: 'Spiral Breaker',
-    description: 'White balls race through a cyan spiral, smashing blue nodes around a spinning 3D crystal.',
-    statusLabel: 'Nodes left',
   },
 };
 
@@ -767,9 +726,6 @@ const staticMessages: Record<string, string> = {
   'Поле полностью разрушено.': 'Field completely destroyed.',
   'Шарик не помещается в круге.': 'The ball does not fit inside the circle.',
   'Шарик заполнил круг.': 'The ball filled the circle.',
-  'Внешний радиус должен быть больше внутреннего минимум на 40 ед.': 'Outer radius must exceed inner radius by at least 40 units.',
-  'Шарики не помещаются в коридоре спирали: уменьшите витки или размер шариков.': 'Balls do not fit in the spiral corridor: reduce turns or ball size.',
-  'Спираль полностью очищена.': 'Spiral completely cleared.',
 };
 
 export function translateMessage(message: string, lang: Lang, presetId?: string, schema?: Schema): string {
