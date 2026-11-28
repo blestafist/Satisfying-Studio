@@ -58,22 +58,27 @@ function InspectorField({ field, value, locked, change, toggleLock }: {
 }
 
 export type InspectorSection = FieldSpec['mode'];
+export type InspectorLevel = 'simple' | 'expert';
 const sectionMeta = [
   { mode: 'reset', icon: 'sliders' },
   { mode: 'live', icon: 'sun' },
 ] as const;
 
-export function Inspector({ preset, params, locked, error, section, selectSection, change, toggleLock, randomize, reset }: {
+export function Inspector({ preset, params, locked, error, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset }: {
   preset: Preset; params: Parameters; locked: ReadonlySet<string>; error: string;
   section: InspectorSection; selectSection: (section: InspectorSection) => void;
+  level: InspectorLevel; selectLevel: (level: InspectorLevel) => void;
   change: (key: string, value: number | string) => void; toggleLock: (key: string) => void;
   randomize: (scope: Variation) => void; reset: () => void;
 }) {
   const [scope, setScope] = useState<Variation>('all');
   const sectionName = useId();
+  const levelName = useId();
   const lang = useLang();
   const t = uiText[lang];
-  const fields = Object.entries(preset.schema).map(([key, field]) => [key, translateField(preset.id, key, field, lang)] as const);
+  const fields = Object.entries(preset.schema)
+    .filter(([, field]) => level === 'expert' || !field.advanced)
+    .map(([key, field]) => [key, translateField(preset.id, key, field, lang)] as const);
   const available = sectionMeta.map((item) => ({
     ...item,
     ...t.sections[item.mode],
@@ -87,6 +92,12 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
       <select aria-label={t.variationScopeAria} value={scope} onChange={(e) => setScope(e.target.value as Variation)}>
       {Object.entries(t.scopes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
     </select></div>
+    <div className="inspector-levels connected" role="radiogroup" aria-label={t.levelAria}>
+      {(['simple', 'expert'] as const).map((id) => <label key={id} className="button tonal inspector-section">
+        <input type="radio" name={levelName} checked={level === id} onChange={() => selectLevel(id)} />
+        {level === id && <Icon name="check" />} {t.levels[id]}
+      </label>)}
+    </div>
     {available.length > 1 && <div className="inspector-sections connected" role="radiogroup" aria-label={t.sectionAria}>
       {available.map(({ mode, icon, label }) => <label key={mode} className="button tonal inspector-section">
         <input type="radio" name={sectionName} checked={active?.mode === mode} onChange={() => selectSection(mode)} />
@@ -96,7 +107,7 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
     {active && <p className="inspector-note">{active.note}</p>}
     {error && <p className="notice error" role="alert">{error}</p>}
     {available.map(({ mode, fields }) => <div key={mode} hidden={mode !== active?.mode}>
-      {[...new Set(fields.map(([, field]) => field.group))].map((group, index) => <details key={group} open={index === 0 ? true : undefined}>
+      {[...new Set(fields.map(([, field]) => field.group))].map((group, index) => <details key={group} open={level === 'simple' || index === 0 ? true : undefined}>
         <summary>{group}<Icon name="chevron" /></summary>
         <div className="parameter-list">{fields.map(([key, field]) => field.group === group && <InspectorField key={key} field={field}
           value={params[key]!} locked={locked.has(key)} change={(value) => change(key, value)} toggleLock={() => toggleLock(key)} />)}</div>

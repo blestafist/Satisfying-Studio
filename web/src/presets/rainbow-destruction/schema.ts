@@ -1,33 +1,33 @@
 import type { Parameters, Schema } from '../../simulation/preset.ts';
 
-const number = (group: string, label: string, initial: number, min: number, max: number, step: number, unit?: string, vary?: readonly [number, number]) =>
-  ({ kind: 'number', mode: 'reset', group, label, initial, min, max, step, unit, vary }) as const;
+const number = (group: string, label: string, initial: number, min: number, max: number, step: number, unit?: string, vary?: readonly [number, number], advanced?: boolean) =>
+  ({ kind: 'number', mode: 'reset', group, label, initial, min, max, step, unit, vary, advanced }) as const;
 const field = 'Поле', balls = 'Шарики', damage = 'Разрушение', color = 'Цвет и частицы';
 
 export const schema = {
   shape: { kind: 'choice', mode: 'reset', group: field, label: 'Форма поля', initial: 'circle', options: { circle: 'Круг', rect: 'Прямоугольник' } },
-  fieldRadius: { ...number(field, 'Радиус круга', 290, 80, 330, 1, 'ед.', [240, 310]), hint: 'Для круглого поля.' },
-  fieldWidth: { ...number(field, 'Ширина прямоугольника', 560, 100, 660, 10, 'ед.', [460, 640]), hint: 'Для прямоугольного поля.' },
-  fieldHeight: { ...number(field, 'Высота прямоугольника', 900, 100, 1180, 10, 'ед.', [600, 1100]), hint: 'Для прямоугольного поля.' },
+  fieldRadius: { ...number(field, 'Радиус круга', 290, 80, 330, 1, 'ед.', [240, 310], true), hint: 'Для круглого поля.' },
+  fieldWidth: { ...number(field, 'Ширина прямоугольника', 560, 100, 660, 10, 'ед.', [460, 640], true), hint: 'Для прямоугольного поля.' },
+  fieldHeight: { ...number(field, 'Высота прямоугольника', 900, 100, 1180, 10, 'ед.', [600, 1100], true), hint: 'Для прямоугольного поля.' },
   layout: { kind: 'choice', mode: 'reset', group: field, label: 'Сетка', initial: 'hex', options: { hex: 'Гексагональная', square: 'Квадратная', scatter: 'Рассеянная' } },
-  spacing: number(field, 'Шаг ячеек', 6, 3, 24, 0.5, 'ед.', [5, 9]),
-  cellSize: { ...number(field, 'Размер ячейки', 5, 1, 24, 0.5, 'ед.', [3, 7]), mode: 'live', hint: 'Только рисунок; разрушение считается по центрам ячеек.' },
+  spacing: number(field, 'Шаг ячеек', 6, 3, 24, 0.5, 'ед.', [5, 9], true),
+  cellSize: { ...number(field, 'Размер ячейки', 5, 1, 24, 0.5, 'ед.', [3, 7], true), mode: 'live', hint: 'Только рисунок; разрушение считается по центрам ячеек.' },
   balls: number(balls, 'Количество шариков', 3, 1, 12, 1, undefined, [1, 6]),
-  radius: number(balls, 'Радиус шарика', 7, 2, 24, 1, 'ед.', [5, 11]),
+  radius: number(balls, 'Радиус шарика', 7, 2, 24, 1, 'ед.', [5, 11], true),
   speed: number(balls, 'Скорость', 320, 20, 1000, 10, 'ед./с', [220, 480]),
   gravity: number(balls, 'Гравитация', 0, -1200, 1200, 10, 'ед./с²', [0, 400]),
   damage: number(damage, 'Радиус разрушения', 12, 2, 60, 1, 'ед.', [8, 20]),
-  strength: { ...number(damage, 'Прочность ячейки', 1, 1, 10, 1, 'ударов', [1, 3]), hint: 'Одно попадание на ячейку от одного шарика за тик.' },
+  strength: { ...number(damage, 'Прочность ячейки', 1, 1, 10, 1, 'ударов', [1, 3], true), hint: 'Одно попадание на ячейку от одного шарика за тик.' },
   regen: { ...number(damage, 'Восстановление через', 0, 0, 30, 0.5, 'с'), hint: 'Ноль — без восстановления: сцена завершается, когда поле разрушено.' },
   colorMode: { kind: 'choice', mode: 'live', group: color, label: 'Раскраска', initial: 'radial',
     options: { radial: 'Радиальная радуга', spiral: 'Спиральная радуга', horizontal: 'Горизонтальные полосы', vertical: 'Вертикальные полосы', angular: 'Угловой градиент', checker: 'Шахматная', noise: 'Шум' } },
-  reverse: { kind: 'choice', mode: 'live', group: color, label: 'Направление палитры', initial: 'forward', options: { forward: 'Прямое', reverse: 'Обратное' } },
-  hueShift: { ...number(color, 'Сдвиг оттенка', 0, 0, 359, 1, '°', [0, 359]), mode: 'live' },
-  saturation: { ...number(color, 'Насыщенность', 85, 0, 100, 1, '%', [65, 95]), mode: 'live' },
+  reverse: { kind: 'choice', mode: 'live', group: color, label: 'Направление палитры', initial: 'forward', options: { forward: 'Прямое', reverse: 'Обратное' }, advanced: true },
+  hueShift: { ...number(color, 'Сдвиг оттенка', 0, 0, 359, 1, '°', [0, 359], true), mode: 'live' },
+  saturation: { ...number(color, 'Насыщенность', 85, 0, 100, 1, '%', [65, 95], true), mode: 'live' },
   background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#0b0914' },
   ballColor: { kind: 'color', mode: 'live', group: color, label: 'Цвет шариков', initial: '#ffffff' },
-  sparks: { ...number(color, 'Частиц на ячейку', 1, 0, 4, 1, undefined, [0, 2]), mode: 'live' },
-  sparkLife: { ...number(color, 'Время жизни частиц', 0.5, 0.1, 1.5, 0.05, 'с', [0.3, 0.8]), mode: 'live' },
+  sparks: { ...number(color, 'Частиц на ячейку', 1, 0, 4, 1, undefined, [0, 2], true), mode: 'live' },
+  sparkLife: { ...number(color, 'Время жизни частиц', 0.5, 0.1, 1.5, 0.05, 'с', [0.3, 0.8], true), mode: 'live' },
   glow: { ...number(color, 'Свечение шарика', 12, 0, 30, 1, undefined, [4, 20]), mode: 'live' },
 } satisfies Schema;
 

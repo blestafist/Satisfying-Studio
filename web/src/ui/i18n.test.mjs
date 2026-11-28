@@ -48,3 +48,14 @@ test('English translations cover every preset, field, unit, hint, and option wit
     assert.ok(!cyrillic.test(translateMessage(msg, 'en')), `Unresolved translation: ${msg}`);
   }
 });
+
+test('every preset has essential simple-mode fields in both Physics and Appearance', () => {
+  for (const preset of presets) {
+    const entries = Object.entries(preset.schema);
+    const simpleReset = entries.filter(([, f]) => f.mode === 'reset' && !f.advanced);
+    const simpleLive = entries.filter(([, f]) => f.mode === 'live' && !f.advanced);
+    const expertReset = entries.filter(([, f]) => f.mode === 'reset');
+    assert.ok(simpleReset.length >= 4 && simpleReset.length < expertReset.length, `${preset.id} simple reset count: ${simpleReset.length}/${expertReset.length}`);
+    assert.ok(simpleLive.length >= 3, `${preset.id} simple live count: ${simpleLive.length}`);
+  }
+});

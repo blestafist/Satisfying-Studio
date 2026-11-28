@@ -11,8 +11,8 @@ export const palettes = {
 const color = 'Палитра';
 const lighting = 'Свечение';
 const trail = 'Шарик и след';
-const slider = (group: string, label: string, initial: number, min: number, max: number, step: number, unit?: string) =>
-  ({ kind: 'number', mode: 'live', group, label, initial, min, max, step, unit }) as const;
+const slider = (group: string, label: string, initial: number, min: number, max: number, step: number, unit?: string, advanced?: boolean) =>
+  ({ kind: 'number', mode: 'live', group, label, initial, min, max, step, unit, advanced }) as const;
 
 export const schema = {
   ...physicsSchema,
@@ -20,17 +20,17 @@ export const schema = {
     options: Object.fromEntries(Object.entries(palettes).map(([key, palette]) => [key, palette.label])),
     hint: 'Три цветовые точки от внутреннего кольца к внешнему.' },
   background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#060b16' },
-  hueSpeed: { ...slider(color, 'Сдвиг оттенка', 14, -90, 90, 1, '°/с'), vary: [-24, 36],
+  hueSpeed: { ...slider(color, 'Сдвиг оттенка', 14, -90, 90, 1, '°/с', true), vary: [-24, 36],
     hint: 'При 0°/с цвета не меняются со временем.' },
   glow: { ...slider(lighting, 'Сила ореола', 64, 0, 100, 1, '%'), vary: [25, 90] },
-  glowRadius: { ...slider(lighting, 'Радиус ореола', 7, 1, 16, 1, 'ед.'), vary: [4, 12] },
-  bloom: { ...slider(lighting, 'Мягкая засветка', 54, 0, 100, 1, '%'), vary: [20, 75],
+  glowRadius: { ...slider(lighting, 'Радиус ореола', 7, 1, 16, 1, 'ед.', true), vary: [4, 12] },
+  bloom: { ...slider(lighting, 'Мягкая засветка', 54, 0, 100, 1, '%', true), vary: [20, 75],
     hint: 'Добавляет широкий рассеянный свет позади тонких линий.' },
-  chroma: { ...slider(lighting, 'Цветовое расслоение', 1, 0, 4, 0.5, 'ед.'), vary: [0, 2] },
-  glowLayers: { ...slider(lighting, 'Слои засветки', 3, 1, 5, 1),
+  chroma: { ...slider(lighting, 'Цветовое расслоение', 1, 0, 4, 0.5, 'ед.', true), vary: [0, 2] },
+  glowLayers: { ...slider(lighting, 'Слои засветки', 3, 1, 5, 1, undefined, true),
     hint: 'Больше слоёв дают более мягкий ореол и увеличивают нагрузку на отрисовку.' },
   ballColor: { kind: 'color', mode: 'live', group: trail, label: 'Цвет шарика', initial: '#c5fff2' },
-  ballLight: { ...slider(trail, 'Яркость шарика', 90, 30, 100, 1, '%'), vary: [60, 100] },
+  ballLight: { ...slider(trail, 'Яркость шарика', 90, 30, 100, 1, '%', true), vary: [60, 100] },
   trail: { ...slider(trail, 'Длина следа', 38, 0, TRAIL_LIMIT - 1, 1, 'тиков'), vary: [12, TRAIL_LIMIT - 1] },
-  trailOpacity: { ...slider(trail, 'Непрозрачность следа', 68, 0, 100, 1, '%'), vary: [35, 90] },
+  trailOpacity: { ...slider(trail, 'Непрозрачность следа', 68, 0, 100, 1, '%', true), vary: [35, 90] },
 } satisfies Schema;

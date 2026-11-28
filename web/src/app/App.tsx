@@ -6,7 +6,7 @@ import { DEFAULT_SEED, randomSeed } from '../simulation/seed';
 import { vary } from '../simulation/variation';
 import type { Variation } from '../simulation/variation';
 import { Inspector } from './Inspector';
-import type { InspectorSection } from './Inspector';
+import type { InspectorLevel, InspectorSection } from './Inspector';
 import { Preview } from './Preview';
 import { ExportDialog } from './ExportDialog';
 import { PresetPicker } from './PresetPicker';
@@ -34,6 +34,7 @@ export function App() {
   const [compact, setCompact] = useState(() => matchMedia(compactLayout).matches);
   const [sheet, setSheet] = useState<'presets' | 'inspector' | null>(null);
   const [section, setSection] = useState<InspectorSection>('reset');
+  const [level, setLevel] = useState<InspectorLevel>('simple');
   const [theme, setTheme] = useState<'dark' | 'light' | 'system'>('dark');
   const [lang, setLang] = useState<Lang>('ru');
   const t = uiText[lang];
@@ -119,7 +120,7 @@ export function App() {
   const activePresetText = translatePreset(preset.id, preset, lang);
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
   const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError}
-    section={section} selectSection={setSection}
+    section={section} selectSection={setSection} level={level} selectLevel={setLevel}
     change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
     reset={() => apply(defaults(preset.schema), DEFAULT_SEED)} />;
 

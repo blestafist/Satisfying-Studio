@@ -314,6 +314,8 @@ export const uiText = {
     variation: 'Вариация',
     variationScopeAria: 'Что менять при рандомизации',
     scopes: { all: 'Все параметры', physics: 'Физика', visual: 'Внешний вид', colors: 'Палитра', trajectory: 'Траектория' },
+    levelAria: 'Режим настроек',
+    levels: { simple: 'Лёгкий', expert: 'Инженерный' },
     sectionAria: 'Раздел настроек',
     sections: {
       reset: { label: 'Физика', note: 'Правки физики запускают сцену с начала.' },
@@ -392,6 +394,8 @@ export const uiText = {
     variation: 'Variation',
     variationScopeAria: 'What to randomize',
     scopes: { all: 'All parameters', physics: 'Physics', visual: 'Appearance', colors: 'Palette', trajectory: 'Trajectory' },
+    levelAria: 'Settings mode',
+    levels: { simple: 'Simple', expert: 'Expert' },
     sectionAria: 'Settings section',
     sections: {
       reset: { label: 'Physics', note: 'Physics edits restart the scene from the beginning.' },
