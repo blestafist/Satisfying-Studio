@@ -43,6 +43,10 @@ const groupEn: Record<string, string> = {
   'Цвет и частицы': 'Color & Particles',
   'Арена и дуги': 'Arena & Arcs',
   'Триггеры': 'Triggers',
+  'Спираль': 'Spiral',
+  'Запуск шарика': 'Ball Launcher',
+  'Шарики внутри': 'Inner Balls',
+  'Цвет и эффекты': 'Color & Effects',
 };
 
 const labelEn: Record<string, string> = {
@@ -152,6 +156,19 @@ const labelEn: Record<string, string> = {
   trailStyle: 'Trail style',
   ringSync: 'Ring color',
   ringColor: 'Ring tint',
+  // Spiral Breaker
+  turns: 'Spiral turns',
+  startSpeed: 'Initial launch force',
+  speedStep: 'Force step per shot',
+  launchInterval: 'Launch interval',
+  wallBounce: 'Spiral wall bounce',
+  nodeSpacing: 'Inner ball spacing',
+  nodeRadius: 'Inner ball size',
+  nodeBounce: 'Inner ball bounce',
+  ballRadius: 'Launched ball radius',
+  spiralColor: 'Spiral color',
+  nodeColor: 'Inner ball color',
+  diamondSpeed: 'Crystal rotation',
 };
 
 const presetFieldOverrides: Record<string, Record<string, string>> = {
@@ -193,6 +210,14 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
     friction: 'Ring friction',
     hueSpeed: 'Rainbow shift',
     hueShift: 'Initial hue',
+  },
+  'spiral-breaker': {
+    thickness: 'Wall thickness',
+    maxBalls: 'Max active balls',
+    ballColor: 'Launched ball color',
+    hueSpeed: 'Crystal hue shift',
+    sparks: 'Impact sparks',
+    sparkLife: 'Spark lifetime',
   },
   'ball-multiplier': {
     spin: 'Arc rotation',
@@ -366,6 +391,28 @@ const hintEn: Record<string, string> = {
   'Меняется ли цвет круга при каждом ударе или задан вручную.': 'Whether the outer circle updates its hue on impact or uses a fixed color.',
   'Фиксированный цвет контура круга.': 'Fixed outline color for the outer circle.',
   'Сила неонового свечения круга и шарика.': 'Neon glow intensity on the outer circle and ball.',
+  'Сколько витков спирали проходит шарик от входа до кристалла.': 'How many spiral turns a ball travels from the mouth to the center crystal.',
+  'Радиус центральной камеры вокруг вращающегося 3D-кристалла.': 'Radius of the center chamber around the spinning 3D crystal.',
+  'Внешний размер спирали.': 'Outer radius of the spiral.',
+  'Толщина светящихся стенок спирали.': 'Stroke thickness of the glowing spiral walls.',
+  'Скорость первого броска — при малом значении шарик не долетает до верха.': 'Speed of the first shot — low values fall short before cresting the loop.',
+  'Насколько сильнее вылетает каждый следующий шарик.': 'Extra speed added to each successive launched ball.',
+  'Пауза между вылетами очередного более сильного шарика.': 'Delay between launches of progressively stronger balls.',
+  'Сколько запущенных белых шариков может одновременно лететь внутри спирали.': 'Maximum number of launched white balls active inside the spiral at once.',
+  'Размер запускаемых белых шариков.': 'Size of the launched white balls.',
+  'Тянет шарики вниз — слабые броски падают обратно, сильные пролетают выше.': 'Downward gravity — weak shots fall back out while stronger ones climb higher.',
+  'Упругость белых шариков при ударах о стенки спирали.': 'Elasticity of launched white balls bouncing against spiral walls.',
+  'Шаг сетки синих шариков внутри коридора спирали.': 'Grid spacing of blue physics balls inside the spiral corridor.',
+  'Радиус каждого физического шарика внутри спирали.': 'Radius of each physics ball packed inside the spiral.',
+  'Насколько упруго выбитые синие шарики отскакивают от спирали.': 'How elastically knocked-loose blue balls bounce off the spiral walls.',
+  'Цвет светящихся стенок спирали.': 'Color of the glowing spiral walls.',
+  'Цвет синих физических шариков внутри спирали.': 'Color of the blue physics balls inside the spiral.',
+  'Цвет белых шариков из пусковой точки.': 'Color of the launched white balls.',
+  'Скорость вращения 3D-кристалла в центре спирали.': 'Rotation speed of the center 3D crystal.',
+  'Скорость смены неоновых оттенков у центрального кристалла.': 'Rainbow hue cycling speed of the center crystal.',
+  'Количество голубых частиц при столкновении с шариками внутри.': 'Number of light-blue sparks released on impact with inner balls.',
+  'Длительность затухания искр.': 'Lifetime of impact sparks.',
+  'Яркость неонового ореола спирали, кристалла и шариков.': 'Neon glow intensity on the spiral, crystal, and balls.',
 };
 
 const optionEn: Record<string, Record<string, string>> = {
@@ -462,6 +509,11 @@ const presetEn: Record<string, { name: string; description: string; statusLabel:
     name: 'Rainbow Trail',
     description: 'A ball glides and bounces inside a circle, growing on impact and weaving a 3D rainbow mesh.',
     statusLabel: 'Ball radius',
+  },
+  'spiral-breaker': {
+    name: 'Spiral Breaker',
+    description: 'Balls launch into a glowing spiral with rising power, knocking inner physics balls loose toward the center crystal.',
+    statusLabel: 'Balls left',
   },
 };
 
@@ -726,6 +778,9 @@ const staticMessages: Record<string, string> = {
   'Поле полностью разрушено.': 'Field completely destroyed.',
   'Шарик не помещается в круге.': 'The ball does not fit inside the circle.',
   'Шарик заполнил круг.': 'The ball filled the circle.',
+  'Внешний радиус должен быть больше внутреннего минимум на 40 ед.': 'Outer radius must exceed inner radius by at least 40 units.',
+  'Шарики не помещаются в коридоре спирали: уменьшите витки или размер шариков.': 'Balls do not fit in the spiral corridor: reduce turns or ball size.',
+  'Шарик долетел до кристалла!': 'The ball reached the center crystal!',
 };
 
 export function translateMessage(message: string, lang: Lang, presetId?: string, schema?: Schema): string {

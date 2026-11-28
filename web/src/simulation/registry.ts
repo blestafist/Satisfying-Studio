@@ -22,6 +22,9 @@ import { drawBallMultiplier } from '../presets/ball-multiplier/render.ts';
 import { schema as tubeSchema, validate as validateTube } from '../presets/rainbow-tube/schema.ts';
 import { createWorld as createTube } from '../presets/rainbow-tube/physics.ts';
 import { drawRainbowTube } from '../presets/rainbow-tube/render.ts';
+import { schema as spiralSchema, validate as validateSpiral } from '../presets/spiral-breaker/schema.ts';
+import { createWorld as createSpiral } from '../presets/spiral-breaker/physics.ts';
+import { drawSpiralBreaker } from '../presets/spiral-breaker/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -152,6 +155,24 @@ export const presets = [definePreset(schema, {
       step: world.step,
       drainEvents: world.drainEvents,
       draw(ctx, visual, frameTick = world.tick, background) { drawRainbowTube(ctx, world, params, visual, frameTick, background); },
+    };
+  },
+}), definePreset(spiralSchema, {
+  id: 'spiral-breaker', version: 1,
+  name: 'Разрушение спирали',
+  description: 'Шарики вылетают в спираль с нарастающей силой, выбивая физические шарики внутри к центру.',
+  statusLabel: 'Узлов осталось', passSound: true, validate: validateSpiral,
+  endless: () => false,
+  create(params, seed) {
+    const world = createSpiral(params, seed);
+    return {
+      get tick() { return world.tick; },
+      get finished() { return world.finished; },
+      get status() { return [world.sleeping, world.total] as const; },
+      get resultLabel() { return world.finished ? 'Шарик долетел до кристалла!' : undefined; },
+      step: world.step,
+      drainEvents: world.drainEvents,
+      draw(ctx, visual, frameTick = world.tick, background) { drawSpiralBreaker(ctx, world, params, visual, frameTick, background); },
     };
   },
 })] as const;
