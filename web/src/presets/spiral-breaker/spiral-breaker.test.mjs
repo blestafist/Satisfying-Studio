@@ -45,14 +45,16 @@ test('strong launch climbs through spiral to center crystal and finishes round',
   assert.ok(preset.validate({ ...base, turns: 6.5, ballRadius: 20 }));
 });
 
-test('new ball only launches after previous ball starts rolling backward', () => {
+test('default is 1 climbing ball and new ball spawns immediately when old one rolls backward', () => {
+  assert.equal(base.maxBalls, 1);
   // While the ball is still climbing upward on a fast launch, shotsFired stays 1.
   const climbing = createWorld({ ...base, startSpeed: 950, gravity: 400 }, 17);
   for (let i = 0; i < 60; i++) climbing.step();
   assert.equal(climbing.shotsFired, 1);
 
-  // Weak bottom launch stalls, rolls backward, and immediately triggers shot 2.
+  // Weak bottom launch stalls, starts rolling backward, and immediately spawns shot 2 even before shot 1 falls off screen.
   const weak = createWorld({ ...base, startSpeed: 300, speedStep: 100 }, 17);
   for (let i = 0; i < 3 * TICKS_PER_SECOND && weak.shotsFired === 1; i++) weak.step();
   assert.ok(weak.shotsFired >= 2, `expected next shot once weak shot rolled back, got ${weak.shotsFired}`);
+  assert.ok(weak.balls.length >= 2, 'new ball should spawn immediately while the rolling-back ball is still on screen');
 });

@@ -163,8 +163,14 @@ export function createWorld(p: SpiralParameters, seed: number) {
     step, drainEvents: () => events.splice(0),
   };
 
+  function activeClimbers() {
+    let count = 0;
+    for (const b of balls) if (!b.triggeredNext) count++;
+    return count;
+  }
+
   function fireNextBall() {
-    if (balls.length >= p.maxBalls) {
+    if (activeClimbers() >= p.maxBalls) {
       queuedShot = true;
       return;
     }
@@ -306,7 +312,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
       ball.progress -= delta;
       if (ball.progress > ball.peakProgress) ball.peakProgress = ball.progress;
 
-      if (!ball.triggeredNext && (ball.escaped || (ball.peakProgress - ball.progress > 0.16 && delta > 0.003))) {
+      if (!ball.triggeredNext && (ball.escaped || (ball.peakProgress - ball.progress > 0.045 && delta > 0.0015))) {
         ball.triggeredNext = true;
         queuedShot = true;
       }
@@ -325,7 +331,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
       }
     }
 
-    if ((queuedShot || balls.length === 0) && balls.length < p.maxBalls) {
+    if ((queuedShot || activeClimbers() === 0) && activeClimbers() < p.maxBalls) {
       fireNextBall();
     }
   }

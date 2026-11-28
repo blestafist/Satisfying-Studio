@@ -396,7 +396,7 @@ const hintEn: Record<string, string> = {
   'Толщина светящихся стенок спирали.': 'Stroke thickness of the glowing spiral walls.',
   'Скорость первого броска — при малом значении шарик не долетает до верха.': 'Speed of the first shot — low values fall short before cresting the loop.',
   'Насколько сильнее вылетает каждый следующий шарик после возврата предыдущего.': 'Extra speed added to each successive ball after the previous one rolls back.',
-  'Сколько шариков может одновременно находиться в кадре (1 — ждать полного вылета старого).': 'Max launched balls in frame (1 waits until the old ball drops completely out).',
+  'Сколько активных шариков катится вверх одновременно (1 — новый вылетает сразу при откате старого).': 'Active climbing balls at once (1 spawns the next shot immediately on rollback).',
   'Размер запускаемых белых шариков.': 'Size of the launched white balls.',
   'Тянет шарики вниз — слабые броски падают обратно, сильные пролетают выше.': 'Downward gravity — weak shots fall back out while stronger ones climb higher.',
   'Упругость белых шариков при ударах о стенки спирали.': 'Elasticity of launched white balls bouncing against spiral walls.',
