@@ -34,16 +34,18 @@ function NumberControl({ field, id, hintId, value, change }: {
   </div>;
 }
 
-function PercentSlider({ label, max = 100, value, onChange }: {
-  label: string; max?: number; value: number; onChange: (value: number) => void;
+function PercentSlider({ label, hint, max = 100, value, onChange }: {
+  label: string; hint?: string; max?: number; value: number; onChange: (value: number) => void;
 }) {
   const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
   const pct = Math.round(value * 100);
   const track = Math.min(100, Math.max(0, (pct / max) * 100));
   return <>
     <div className="parameter-heading"><label id={`${id}-label`} htmlFor={id}>{label}<small> · %</small></label></div>
+    {hint && <p className="parameter-hint" id={hintId}>{hint}</p>}
     <div className="numeric">
-      <input id={id} type="range" aria-labelledby={`${id}-label`} aria-valuetext={`${pct}%`}
+      <input id={id} type="range" aria-labelledby={`${id}-label`} aria-describedby={hintId} aria-valuetext={`${pct}%`}
         style={{ backgroundImage: `linear-gradient(to right, var(--md-sys-color-primary) ${track}%, var(--md-sys-color-secondary-container) 0)` }}
         min={0} max={max} step={5} value={pct}
         onChange={(e) => onChange(+e.target.value / 100)} />
@@ -94,7 +96,7 @@ function InspectorField({ field, value, locked, change, toggleLock, backgroundIm
         </button>
       </div>
       <div className="bg-dim">
-        <PercentSlider label={t.bgDimLabel} max={90} value={backgroundImage.dim} onChange={(dim) => onBackgroundDim?.(dim)} />
+        <PercentSlider label={t.bgDimLabel} hint={t.bgDimHint} max={90} value={backgroundImage.dim} onChange={(dim) => onBackgroundDim?.(dim)} />
       </div>
     </> : <div className="color-control">
       <input id={id} type="color" aria-describedby={hintId} value={String(value)} onChange={(e) => change(e.target.value)} /><output htmlFor={id}>{value}</output>
@@ -126,8 +128,9 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
   return <div className="parameter-list">
     <div className="parameter">
       <div className="parameter-heading"><label htmlFor={presetId}>{t.soundPresetLabel}</label></div>
+      <p className="parameter-hint" id={`${presetId}-hint`}>{t.soundPresetHint}</p>
       <div className="sound-row">
-        <select id={presetId} value={sound.preset} onChange={(e) => onChange({ ...sound, preset: e.target.value as SoundPreset })}>
+        <select id={presetId} aria-describedby={`${presetId}-hint`} value={sound.preset} onChange={(e) => onChange({ ...sound, preset: e.target.value as SoundPreset })}>
           {SOUND_PRESETS.map((key) => <option key={key} value={key}>{t.soundPresets[key]}</option>)}
         </select>
         {sound.preset !== 'none' && <button type="button" className="button tonal" disabled={!canTest} onClick={onTest}>
@@ -137,10 +140,11 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
     </div>
     <div className="parameter">
       <div className="parameter-heading"><label htmlFor={fileId}>{sound.customName ? t.soundReplace : t.soundUpload}</label></div>
+      <p className="parameter-hint" id={`${fileId}-hint`}>{t.soundUploadHint}</p>
       <div className="sound-row">
         <label className="button tonal sound-upload">
           <span>{sound.customName ? t.soundReplace : t.soundUpload}</span>
-          <input id={fileId} type="file" accept="audio/*" onChange={(e) => {
+          <input id={fileId} aria-describedby={`${fileId}-hint`} type="file" accept="audio/*" onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) onFile(file);
             e.target.value = '';
@@ -151,7 +155,7 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
       {error && <p className="notice error" role="alert">{error}</p>}
     </div>
     {sound.preset !== 'none' && <div className="parameter">
-      <PercentSlider label={t.soundVolume} value={sound.volume} onChange={(volume) => onChange({ ...sound, volume })} />
+      <PercentSlider label={t.soundVolume} hint={t.soundVolumeHint} value={sound.volume} onChange={(volume) => onChange({ ...sound, volume })} />
     </div>}
   </div>;
 }

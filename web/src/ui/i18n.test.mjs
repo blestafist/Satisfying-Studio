@@ -18,10 +18,11 @@ test('English translations cover every preset, field, unit, hint, and option wit
     assert.ok(!cyrillic.test(info.statusLabel), `${preset.id} statusLabel not translated: ${info.statusLabel}`);
 
     for (const [key, field] of Object.entries(preset.schema)) {
+      assert.ok(field.hint && field.hint.trim().length > 0, `${preset.id}.${key} missing hint`);
       const en = translateField(preset.id, key, field, 'en');
       assert.ok(!cyrillic.test(en.label), `${preset.id}.${key} label not translated: ${en.label}`);
       assert.ok(!cyrillic.test(en.group), `${preset.id}.${key} group not translated: ${en.group}`);
-      if (en.hint) assert.ok(!cyrillic.test(en.hint), `${preset.id}.${key} hint not translated: ${en.hint}`);
+      assert.ok(en.hint && !cyrillic.test(en.hint), `${preset.id}.${key} hint not translated: ${en.hint}`);
       if (en.kind === 'number' && en.unit) assert.ok(!cyrillic.test(en.unit), `${preset.id}.${key} unit not translated: ${en.unit}`);
       if (en.kind === 'choice') {
         for (const [optKey, optLabel] of Object.entries(en.options)) {
