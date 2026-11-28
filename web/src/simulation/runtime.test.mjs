@@ -6,6 +6,7 @@ import { presets } from './registry.ts';
 import { parseSeed } from './seed.ts';
 import { vary } from './variation.ts';
 import { collide, createWorld } from '../presets/ring-escape/physics.ts';
+import { fillBackground } from '../media/background.ts';
 import { MP4_PROFILE, measureAutoFrames } from '../media/profile.ts';
 
 const [preset] = presets;
@@ -274,4 +275,35 @@ test('dynamic field visibility hides inactive controls across presets', () => {
   assert.equal(isShown(traps, { ...trapsBase, pulse: 0 }, 'pulseRate'), false);
   assert.equal(isShown(traps, { ...trapsBase, spin: 0 }, 'spinMode'), false);
   assert.equal(isShown(traps, { ...trapsBase, spin: 0 }, 'direction'), false);
+});
+
+test('fillBackground draws fallback color, cover-cropped image and dimming overlay', () => {
+  const ops = [];
+  const ctx = {
+    fillStyle: '',
+    fillRect: (...args) => ops.push(['fillRect', ctx.fillStyle, ...args]),
+    drawImage: (...args) => ops.push(['drawImage', ...args]),
+  };
+
+  fillBackground(ctx, 720, 1280, '#100a23', null);
+  assert.deepEqual(ops, [['fillRect', '#100a23', 0, 0, 720, 1280]]);
+
+  ops.length = 0;
+  const landscape = { name: 'bg.jpg', source: 'bmp', width: 1920, height: 1080, dim: 0.25 };
+  fillBackground(ctx, 720, 1280, '#100a23', landscape);
+  assert.equal(ops[0][0], 'fillRect');
+  assert.equal(ops[1][0], 'drawImage');
+  assert.equal(Math.round(ops[1][4]), Math.round(1920 * (1280 / 1080)));
+  assert.equal(Math.round(ops[1][5]), 1280);
+  assert.equal(Math.round(ops[1][3]), 0);
+  assert.deepEqual(ops[2], ['fillRect', 'rgba(0, 0, 0, 0.25)', 0, 0, 720, 1280]);
+
+  ops.length = 0;
+  const portrait = { name: 'tall.png', source: 'bmp', width: 1000, height: 2000, dim: 0 };
+  fillBackground(ctx, 720, 1280, '#000000', portrait);
+  assert.equal(ops.length, 2);
+  assert.equal(Math.round(ops[1][4]), 720);
+  assert.equal(Math.round(ops[1][5]), 1440);
+  assert.equal(Math.round(ops[1][2]), 0);
+  assert.equal(Math.round(ops[1][3]), -80);
 });

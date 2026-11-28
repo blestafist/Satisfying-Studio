@@ -1,3 +1,5 @@
+import { fillBackground } from '../../media/background.ts';
+import type { BackgroundImage } from '../../media/background.ts';
 import { STEP } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
@@ -40,7 +42,7 @@ function bandsFor(world: World, physics: FieldParameters, mode: string, reverse:
   return bands;
 }
 
-export function drawRainbowField(ctx: CanvasRenderingContext2D, world: World, physics: FieldParameters, visual: Parameters, frameTick: number) {
+export function drawRainbowField(ctx: CanvasRenderingContext2D, world: World, physics: FieldParameters, visual: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const [hx, hy] = halfExtent(physics);
   // Rectangles may be tall: fit the whole field, not only the 680-unit square.
@@ -52,8 +54,7 @@ export function drawRainbowField(ctx: CanvasRenderingContext2D, world: World, ph
   ctx.resetTransform();
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = String(visual.background);
-  ctx.fillRect(0, 0, width, height);
+  fillBackground(ctx, width, height, String(visual.background), background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 

@@ -1,3 +1,5 @@
+import type { BackgroundImage } from '../media/background.ts';
+
 type FieldBase = { label: string; group: string; mode: 'reset' | 'live'; hint?: string; advanced?: boolean; visible?: (params: Parameters) => boolean };
 type NumberField = FieldBase & { kind: 'number'; min: number; max: number; step: number; initial: number; unit?: string; vary?: readonly [number, number] };
 type ChoiceField = FieldBase & { kind: 'choice'; initial: string; options: Readonly<Record<string, string>> };
@@ -15,7 +17,7 @@ export type Run = {
   readonly resultLabel?: string | undefined;
   readonly status: readonly [number, number];
   step(): void;
-  draw(ctx: CanvasRenderingContext2D, visual: Parameters, frameTick?: number): void;
+  draw(ctx: CanvasRenderingContext2D, visual: Parameters, frameTick?: number, background?: BackgroundImage | null): void;
   drainEvents?(): readonly SimEvent[];
 };
 

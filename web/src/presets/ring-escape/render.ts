@@ -1,3 +1,5 @@
+import { fillBackground } from '../../media/background.ts';
+import type { BackgroundImage } from '../../media/background.ts';
 import { TAU } from './physics.ts';
 import type { createWorld, Ring } from './physics.ts';
 import type { RingParameters } from './schema.ts';
@@ -19,15 +21,14 @@ export function visibleArc(ring: Ring, physics: RingParameters, frameTick: numbe
   };
 }
 
-export function drawRingEscape(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: RingParameters, visual: Parameters, frameTick: number) {
+export function drawRingEscape(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: RingParameters, visual: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
   const glow = Number(visual.glow), trail = Number(visual.trail);
   const [start, end, lightness] = palettes[String(visual.palette)] ?? palettes.spectrum!;
   ctx.save();
   ctx.resetTransform();
-  ctx.fillStyle = String(visual.background);
-  ctx.fillRect(0, 0, width, height);
+  fillBackground(ctx, width, height, String(visual.background), background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 

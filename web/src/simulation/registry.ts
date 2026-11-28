@@ -30,8 +30,8 @@ function createRingRun(params: RingParameters, seed: number, draw: typeof drawRi
     get status() { return [world.cleared, world.rings.length] as const; },
     step: world.step,
     drainEvents: world.drainEvents,
-    draw(ctx, visual, frameTick = world.tick) {
-      draw(ctx, world, params, visual, frameTick);
+    draw(ctx, visual, frameTick = world.tick, background) {
+      draw(ctx, world, params, visual, frameTick, background);
     },
   };
 }
@@ -59,7 +59,7 @@ export const presets = [definePreset(schema, {
         if (world.result?.kind === 'timeout') return 'Лимит времени: победитель не определён.';
       },
       step: world.step,
-      draw(ctx, visual, frameTick = world.tick) { drawParticleFans(ctx, world, params, visual, frameTick); },
+      draw(ctx, visual, frameTick = world.tick, background) { drawParticleFans(ctx, world, params, visual, frameTick, background); },
     };
   },
 }), definePreset(neonSchema, {
@@ -80,7 +80,7 @@ export const presets = [definePreset(schema, {
       finished: false,
       get status() { return [world.inside, world.balls.length] as const; },
       step: world.step,
-      draw(ctx, visual) { drawRotatingTraps(ctx, world, params, visual); },
+      draw(ctx, visual, _frameTick, background) { drawRotatingTraps(ctx, world, params, visual, background); },
     };
   },
 }), definePreset(erosionSchema, {
@@ -97,7 +97,7 @@ export const presets = [definePreset(schema, {
       get status() { return [world.alive, world.total] as const; },
       get resultLabel() { return world.finished ? 'Поле полностью разрушено.' : undefined; },
       step: world.step,
-      draw(ctx, visual, frameTick = world.tick) { drawRingErosion(ctx, world, params, visual, frameTick); },
+      draw(ctx, visual, frameTick = world.tick, background) { drawRingErosion(ctx, world, params, visual, frameTick, background); },
     };
   },
 }), definePreset(rainbowSchema, {
@@ -114,7 +114,7 @@ export const presets = [definePreset(schema, {
       get status() { return [world.alive, world.total] as const; },
       get resultLabel() { return world.finished ? 'Поле полностью разрушено.' : undefined; },
       step: world.step,
-      draw(ctx, visual, frameTick = world.tick) { drawRainbowField(ctx, world, params, visual, frameTick); },
+      draw(ctx, visual, frameTick = world.tick, background) { drawRainbowField(ctx, world, params, visual, frameTick, background); },
     };
   },
 }), definePreset(multiplierSchema, {
@@ -130,7 +130,7 @@ export const presets = [definePreset(schema, {
       get status() { return [world.balls.length, params.maxBalls] as const; },
       get resultLabel() { return world.finished ? `Шариков не осталось. Пик — ${world.peak}.` : undefined; },
       step: world.step,
-      draw(ctx, visual, frameTick = world.tick) { drawBallMultiplier(ctx, world, params, visual, frameTick); },
+      draw(ctx, visual, frameTick = world.tick, background) { drawBallMultiplier(ctx, world, params, visual, frameTick, background); },
     };
   },
 })] as const;

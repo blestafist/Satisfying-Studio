@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DEFAULT_BG_DIM, MAX_IMAGE_BYTES, loadBackgroundImage } from '../media/background';
+import type { BackgroundImage } from '../media/background';
 import { createSoundEngine, DEFAULT_SOUND, MAX_AUDIO_BYTES } from '../media/audio';
 import type { SoundConfig } from '../media/audio';
 import { defaults } from '../simulation/preset';
@@ -41,12 +43,19 @@ export function App() {
   const [lang, setLang] = useState<Lang>('ru');
   const [sound, setSound] = useState<SoundConfig>(DEFAULT_SOUND);
   const [soundError, setSoundError] = useState<'' | 'soundTooLarge' | 'soundDecodeError'>('');
+  const [bgImage, setBgImage] = useState<BackgroundImage | null>(null);
+  const [bgError, setBgError] = useState<'' | 'bgTooLarge' | 'bgDecodeError'>('');
   const soundEngine = useMemo(() => createSoundEngine(), []);
   const latestSound = useRef(sound);
   latestSound.current = sound;
+  const latestBg = useRef(bgImage);
+  latestBg.current = bgImage;
   const t = uiText[lang];
 
-  useEffect(() => () => soundEngine.dispose(), [soundEngine]);
+  useEffect(() => () => {
+    soundEngine.dispose();
+    latestBg.current?.close?.();
+  }, [soundEngine]);
 
   useEffect(() => {
     const media = matchMedia(compactLayout);
@@ -149,6 +158,30 @@ export function App() {
     soundEngine.play(latestSound.current, 0);
   }, [soundEngine]);
 
+  const handleBgFile = useCallback(async (file: File) => {
+    if (file.size > MAX_IMAGE_BYTES) { setBgError('bgTooLarge'); return; }
+    try {
+      const next = await loadBackgroundImage(file, latestBg.current?.dim ?? DEFAULT_BG_DIM);
+      latestBg.current?.close?.();
+      latestBg.current = next;
+      setBgError('');
+      setBgImage(next);
+    } catch {
+      setBgError('bgDecodeError');
+    }
+  }, []);
+
+  const handleBgDim = useCallback((dim: number) => {
+    setBgImage((prev) => (prev ? { ...prev, dim } : null));
+  }, []);
+
+  const handleBgClear = useCallback(() => {
+    latestBg.current?.close?.();
+    latestBg.current = null;
+    setBgError('');
+    setBgImage(null);
+  }, []);
+
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.code !== 'Space' || event.repeat || event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return;
@@ -165,13 +198,15 @@ export function App() {
     : error === 'variationRejected' ? t.variationRejected
     : error ? translateMessage(error, lang, preset.id, preset.schema) : '';
   const translatedSoundError = soundError ? t[soundError] : '';
+  const translatedBgError = bgError ? t[bgError] : '';
   const activePresetText = translatePreset(preset.id, preset, lang);
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
   const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError}
     section={section} selectSection={setSection} level={level} selectLevel={setLevel}
     change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
-    reset={() => apply(defaults(preset.schema), DEFAULT_SEED)}
-    sound={sound} soundError={translatedSoundError} onSoundChange={handleSoundChange} onSoundFile={handleSoundFile} onTestSound={handleTestSound} />;
+    reset={() => { handleBgClear(); apply(defaults(preset.schema), DEFAULT_SEED); }}
+    sound={sound} soundError={translatedSoundError} onSoundChange={handleSoundChange} onSoundFile={handleSoundFile} onTestSound={handleTestSound}
+    backgroundImage={bgImage} backgroundError={translatedBgError} onBackgroundFile={handleBgFile} onBackgroundDim={handleBgDim} onBackgroundClear={handleBgClear} />;
 
   return <LangContext.Provider value={lang}>
     <header className="app-bar">
@@ -200,7 +235,7 @@ export function App() {
       <div className="editor">
         <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={activePresetText.statusLabel} seedKey={preset.id} title={activePresetText.name}
           setSeed={(value) => value === seed || applySeed(value)} togglePlay={togglePlay} restart={restart} stopped={stop}
-          onEvents={handleEvents} onStep={unlockIfSoundEnabled} />
+          onEvents={handleEvents} onStep={unlockIfSoundEnabled} backgroundImage={bgImage} />
         {!compact && inspector}
       </div>
     </main>
@@ -208,6 +243,6 @@ export function App() {
       <Sheet id="presets-sheet" title={t.chooseScene} open={sheet === 'presets'} close={() => setSheet(null)}>{picker}</Sheet>
       <Sheet id="inspector-sheet" title={t.sceneSettings} open={sheet === 'inspector'} close={() => setSheet(null)}>{inspector}</Sheet>
     </>}
-    {exportOpen && <ExportDialog preset={preset} run={run} params={params} seed={seed} close={() => setExportOpen(false)} />}
+    {exportOpen && <ExportDialog preset={preset} run={run} params={params} seed={seed} backgroundImage={bgImage} close={() => setExportOpen(false)} />}
   </LangContext.Provider>;
 }

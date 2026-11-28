@@ -1,3 +1,5 @@
+import { fillBackground } from '../../media/background.ts';
+import type { BackgroundImage } from '../../media/background.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { TAU } from './physics.ts';
 import type { createWorld } from './physics.ts';
@@ -5,7 +7,7 @@ import type { ErosionParameters } from './schema.ts';
 
 const palettes: Record<string, [number, number, number]> = { laser: [300, 180, 66], aurora: [140, 260, 64], mono: [230, 230, 86] };
 
-export function drawRingErosion(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: ErosionParameters, visual: Parameters, frameTick: number) {
+export function drawRingErosion(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: ErosionParameters, visual: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
   const [from, to, lightness] = palettes[String(visual.palette)] ?? palettes.laser!;
@@ -14,8 +16,7 @@ export function drawRingErosion(ctx: CanvasRenderingContext2D, world: ReturnType
   ctx.save();
   ctx.resetTransform();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = String(visual.background);
-  ctx.fillRect(0, 0, width, height);
+  fillBackground(ctx, width, height, String(visual.background), background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
   ctx.lineWidth = physics.thickness;

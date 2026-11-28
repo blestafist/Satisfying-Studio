@@ -2,16 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createClock, TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Run, SimEvent } from '../simulation/preset';
 import { parseSeed, randomSeed } from '../simulation/seed';
+import type { BackgroundImage } from '../media/background';
 import { MP4_PROFILE as FRAME } from '../media/profile';
 import { Icon } from '../ui/Icon';
 import { translateMessage, uiText, useLang } from '../ui/i18n';
 
 const RATE_OPTIONS = [0.25, 0.5, 1, 1.5, 2];
 
-export function drawFrame(canvas: HTMLCanvasElement, run: Run, visual: Parameters, frameTick?: number) {
+export function drawFrame(canvas: HTMLCanvasElement, run: Run, visual: Parameters, frameTick?: number, background?: BackgroundImage | null) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('Не удалось открыть холст Canvas 2D.');
-  run.draw(ctx, visual, frameTick);
+  run.draw(ctx, visual, frameTick, background);
 }
 
 function SeedField({ seed, change }: { seed: number; change: (seed: number) => boolean }) {
@@ -42,16 +43,17 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => b
 
 function readStats(run: Run) { return { tick: run.tick, finished: run.finished, remaining: run.status, resultLabel: run.resultLabel }; }
 
-export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped, onEvents, onStep }: {
+export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped, onEvents, onStep, backgroundImage }: {
   run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
   setSeed: (value: number) => boolean; togglePlay: () => void; restart: () => void; stopped: () => void;
-  onEvents?: (events: readonly SimEvent[]) => void; onStep?: () => void;
+  onEvents?: (events: readonly SimEvent[]) => void; onStep?: () => void; backgroundImage?: BackgroundImage | null;
 }) {
   const lang = useLang();
   const t = uiText[lang];
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(visual);
   const latestEvents = useRef(onEvents);
+  const latestBg = useRef(backgroundImage);
   const [stats, setStats] = useState(() => readStats(run));
   const [failure, setFailure] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -59,9 +61,10 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
   useLayoutEffect(() => {
     latest.current = visual;
     latestEvents.current = onEvents;
-    try { drawFrame(canvas.current!, run, visual); setFailure(false); }
+    latestBg.current = backgroundImage;
+    try { drawFrame(canvas.current!, run, visual, undefined, backgroundImage); setFailure(false); }
     catch { setFailure(true); }
-  }, [run, visual, onEvents]);
+  }, [run, visual, onEvents, backgroundImage]);
 
   useLayoutEffect(() => { setStats(readStats(run)); }, [run, playing]);
 
@@ -75,7 +78,7 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
       clock.frame(now, speed, () => run.step());
       const events = run.drainEvents?.();
       if (events?.length) latestEvents.current?.(events);
-      if (run.tick !== tick) drawFrame(canvas.current!, run, latest.current);
+      if (run.tick !== tick) drawFrame(canvas.current!, run, latest.current, undefined, latestBg.current);
       if (run.finished || now - lastStats >= 100) { setStats(readStats(run)); lastStats = now; }
       if (run.finished) { stopped(); return; }
       raf = requestAnimationFrame(animate);
@@ -95,7 +98,7 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
     run.step();
     const events = run.drainEvents?.();
     if (events?.length) latestEvents.current?.(events);
-    drawFrame(canvas.current!, run, latest.current);
+    drawFrame(canvas.current!, run, latest.current, undefined, latestBg.current);
     setStats(readStats(run));
   }
 

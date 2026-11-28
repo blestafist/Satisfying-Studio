@@ -1,3 +1,5 @@
+import { fillBackground } from '../../media/background.ts';
+import type { BackgroundImage } from '../../media/background.ts';
 import { STEP } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { TAU } from './physics.ts';
@@ -12,7 +14,7 @@ const palettes: Record<string, readonly string[]> = {
 };
 const triggerTints = ['#4cc9f0', '#ffd166', '#ef476f', '#06d6a0'];
 
-export function drawBallMultiplier(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: MultiplierParameters, visual: Parameters, frameTick: number) {
+export function drawBallMultiplier(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: MultiplierParameters, visual: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
   const palette = palettes[String(visual.palette)] ?? palettes.arcade!;
@@ -21,8 +23,7 @@ export function drawBallMultiplier(ctx: CanvasRenderingContext2D, world: ReturnT
   ctx.save();
   ctx.resetTransform();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = String(visual.background);
-  ctx.fillRect(0, 0, width, height);
+  fillBackground(ctx, width, height, String(visual.background), background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 

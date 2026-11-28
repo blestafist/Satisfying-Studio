@@ -396,6 +396,12 @@ export const uiText = {
     fileNotFinished: (max: number) => `Сцена не завершилась за ${max} с — ролик остановлен по лимиту.`,
     exportCanceled: 'Экспорт отменён.',
     exportFailed: 'Не удалось создать файл. Попробуйте снова или выберите PNG.',
+    bgImageBtn: 'Картинка',
+    bgReplaceBtn: 'Заменить',
+    bgClearAria: 'Убрать фоновую картинку',
+    bgDimLabel: 'Затемнение фона',
+    bgTooLarge: 'Файл больше 15 МБ.',
+    bgDecodeError: 'Не удалось загрузить изображение.',
   },
   en: {
     themes: { dark: 'Dark', light: 'Light', system: 'System' },
@@ -493,6 +499,12 @@ export const uiText = {
     fileNotFinished: (max: number) => `Scene did not finish within ${max} s — clip stopped at limit.`,
     exportCanceled: 'Export canceled.',
     exportFailed: 'Could not create file. Try again or choose PNG.',
+    bgImageBtn: 'Image',
+    bgReplaceBtn: 'Replace',
+    bgClearAria: 'Remove background image',
+    bgDimLabel: 'Background dim',
+    bgTooLarge: 'File exceeds 15 MB.',
+    bgDecodeError: 'Could not load image file.',
   },
 } as const;
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { BackgroundImage } from '../media/background';
 import { AUTO_TAIL_SECONDS, MP4_PROFILE, measureAutoFrames } from '../media/profile';
 import { TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Preset, Run } from '../simulation/preset';
@@ -22,12 +23,12 @@ function Download({ file, filename, label }: { file: Blob; filename: string; lab
 
 const formats = { mp4: 'MP4 · H.264', png: 'PNG' } as const;
 
-async function exportPng(run: Run, params: Parameters) {
+async function exportPng(run: Run, params: Parameters, background?: BackgroundImage | null) {
   const canvas = document.createElement('canvas');
   canvas.width = MP4_PROFILE.width;
   canvas.height = MP4_PROFILE.height;
   try {
-    drawFrame(canvas, run, params);
+    drawFrame(canvas, run, params, undefined, background);
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob((file) => {
       if (file) resolve(file);
       else reject(new Error('Не удалось сформировать PNG.'));
@@ -35,8 +36,8 @@ async function exportPng(run: Run, params: Parameters) {
   } finally { canvas.width = canvas.height = 0; }
 }
 
-export function ExportDialog({ preset, run, params, seed, close }: {
-  preset: Preset; run: Run; params: Parameters; seed: number; close: () => void;
+export function ExportDialog({ preset, run, params, seed, backgroundImage, close }: {
+  preset: Preset; run: Run; params: Parameters; seed: number; backgroundImage?: BackgroundImage | null; close: () => void;
 }) {
   const t = uiText[useLang()];
   const dialog = useRef<HTMLDialogElement>(null);
@@ -85,7 +86,7 @@ export function ExportDialog({ preset, run, params, seed, close }: {
     setJob({ label: progress });
     try {
       if (format === 'png') {
-        const png = await exportPng(run, params);
+        const png = await exportPng(run, params, backgroundImage);
         signal.throwIfAborted();
         setFile(png);
         setMessage(t.fileReady);
@@ -99,6 +100,7 @@ export function ExportDialog({ preset, run, params, seed, close }: {
           return;
         }
         const snapshot = { ...params };
+        const snapshotBg = backgroundImage ?? null;
         const auto = durationMode === 'auto' ? measureAutoFrames(preset, snapshot, seed, fps) : null;
         const scene = preset.create(snapshot, seed);
         let shownPercent = -1;
@@ -109,7 +111,7 @@ export function ExportDialog({ preset, run, params, seed, close }: {
           draw(ctx, frame) {
             const target = Math.floor(frame * TICKS_PER_SECOND / fps);
             while (scene.tick < target && !scene.finished) scene.step();
-            scene.draw(ctx, snapshot, target);
+            scene.draw(ctx, snapshot, target, snapshotBg);
           },
           onProgress(fraction) {
             const percent = fraction >= 1 ? 100 : Math.min(99, Math.floor(fraction * 100));

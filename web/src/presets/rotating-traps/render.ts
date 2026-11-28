@@ -1,3 +1,5 @@
+import { fillBackground } from '../../media/background.ts';
+import type { BackgroundImage } from '../../media/background.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { TAU } from './physics.ts';
 import type { createWorld } from './physics.ts';
@@ -9,7 +11,7 @@ const palettes: Record<string, readonly string[]> = {
   ember: ['#ff7a45', '#ffb347', '#ff4f6d', '#ffd166', '#ff8fa3', '#f9844a', '#ffe08a', '#e85d75'],
 };
 
-export function drawRotatingTraps(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: TrapParameters, visual: Parameters) {
+export function drawRotatingTraps(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: TrapParameters, visual: Parameters, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
   const palette = palettes[String(visual.palette)] ?? palettes.candy!;
@@ -18,8 +20,7 @@ export function drawRotatingTraps(ctx: CanvasRenderingContext2D, world: ReturnTy
   ctx.save();
   ctx.resetTransform();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = String(visual.background);
-  ctx.fillRect(0, 0, width, height);
+  fillBackground(ctx, width, height, String(visual.background), background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 

@@ -1,3 +1,5 @@
+import { fillBackground } from '../../media/background.ts';
+import type { BackgroundImage } from '../../media/background.ts';
 import { TICKS_PER_SECOND } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { TAU } from '../ring-escape/physics.ts';
@@ -6,7 +8,7 @@ import { visibleArc } from '../ring-escape/render.ts';
 import type { RingParameters } from '../ring-escape/schema.ts';
 import { palettes, schema } from './schema.ts';
 
-export function drawNeonRings(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: RingParameters, params: Parameters, frameTick: number) {
+export function drawNeonRings(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: RingParameters, params: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const visual = params as Parameters<typeof schema>;
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
@@ -19,8 +21,7 @@ export function drawNeonRings(ctx: CanvasRenderingContext2D, world: ReturnType<t
 
   ctx.save();
   ctx.resetTransform();
-  ctx.fillStyle = visual.background;
-  ctx.fillRect(0, 0, width, height);
+  fillBackground(ctx, width, height, visual.background, background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
   ctx.lineCap = 'round';

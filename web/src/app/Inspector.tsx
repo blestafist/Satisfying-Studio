@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import type { BackgroundImage } from '../media/background';
 import type { SoundConfig, SoundPreset } from '../media/audio';
 import { DEFAULT_SOUND } from '../media/audio';
 import type { Field as FieldSpec, Parameters, Preset } from '../simulation/preset';
@@ -33,19 +34,43 @@ function NumberControl({ field, id, hintId, value, change }: {
   </div>;
 }
 
-function InspectorField({ field, value, locked, change, toggleLock }: {
+function PercentSlider({ label, max = 100, value, onChange }: {
+  label: string; max?: number; value: number; onChange: (value: number) => void;
+}) {
+  const id = useId();
+  const pct = Math.round(value * 100);
+  const track = Math.min(100, Math.max(0, (pct / max) * 100));
+  return <>
+    <div className="parameter-heading"><label id={`${id}-label`} htmlFor={id}>{label}<small> · %</small></label></div>
+    <div className="numeric">
+      <input id={id} type="range" aria-labelledby={`${id}-label`} aria-valuetext={`${pct}%`}
+        style={{ backgroundImage: `linear-gradient(to right, var(--md-sys-color-primary) ${track}%, var(--md-sys-color-secondary-container) 0)` }}
+        min={0} max={max} step={5} value={pct}
+        onChange={(e) => onChange(+e.target.value / 100)} />
+      <output className="numeric-value" htmlFor={id}>{pct}%</output>
+    </div>
+  </>;
+}
+
+function InspectorField({ field, value, locked, change, toggleLock, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
   field: FieldSpec; value: number | string; locked: boolean; change: (value: number | string) => void; toggleLock: () => void;
+  backgroundImage?: BackgroundImage | null; backgroundError?: string;
+  onBackgroundFile?: (file: File) => void; onBackgroundDim?: (dim: number) => void; onBackgroundClear?: () => void;
 }) {
   const id = useId();
   const hintId = field.hint ? `${id}-hint` : undefined;
   const t = uiText[useLang()];
+  const hasBgTools = Boolean(onBackgroundFile && onBackgroundClear && onBackgroundDim);
+  const hasBgImage = hasBgTools && Boolean(backgroundImage);
   return <div className="parameter">
     <div className="parameter-heading">
       <label id={`${id}-label`} htmlFor={id}>{field.label}{field.kind === 'number' && field.unit && <small> · {field.unit}</small>}</label>
       <div className="parameter-actions">
         <button type="button" className="icon-button" aria-label={t.lockAria(field.label)} title={t.lockTitle(locked)}
           aria-pressed={locked} onClick={toggleLock}><Icon name={locked ? 'lock' : 'unlock'} /></button>
-        <button type="button" className="icon-button" aria-label={t.resetFieldAria(field.label)} title={t.resetFieldTitle} disabled={value === field.initial} onClick={() => { change(field.initial); document.getElementById(id)?.focus(); }}><Icon name="restart" /></button>
+        <button type="button" className="icon-button" aria-label={t.resetFieldAria(field.label)} title={t.resetFieldTitle}
+          disabled={value === field.initial && !hasBgImage}
+          onClick={() => { change(field.initial); if (hasBgImage) onBackgroundClear?.(); document.getElementById(id)?.focus(); }}><Icon name="restart" /></button>
       </div>
     </div>
     {field.hint && <p className="parameter-hint" id={hintId}>{field.hint}</p>}
@@ -53,9 +78,36 @@ function InspectorField({ field, value, locked, change, toggleLock }: {
     {field.kind === 'choice' && <select id={id} aria-describedby={hintId} value={value} onChange={(e) => change(e.target.value)}>
       {Object.entries(field.options).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
     </select>}
-    {field.kind === 'color' && <div className="color-control">
+    {field.kind === 'color' && (hasBgImage && backgroundImage ? <>
+      <div className="sound-row">
+        <span className="sound-file" title={backgroundImage.name}>{backgroundImage.name}</span>
+        <label className="button tonal sound-upload">
+          <span>{t.bgReplaceBtn}</span>
+          <input id={id} type="file" accept="image/*" onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onBackgroundFile?.(file);
+            e.target.value = '';
+          }} />
+        </label>
+        <button type="button" className="icon-button subtle" aria-label={t.bgClearAria} title={t.bgClearAria} onClick={onBackgroundClear}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="bg-dim">
+        <PercentSlider label={t.bgDimLabel} max={90} value={backgroundImage.dim} onChange={(dim) => onBackgroundDim?.(dim)} />
+      </div>
+    </> : <div className="color-control">
       <input id={id} type="color" aria-describedby={hintId} value={String(value)} onChange={(e) => change(e.target.value)} /><output htmlFor={id}>{value}</output>
-    </div>}
+      {hasBgTools && <label className="button tonal sound-upload">
+        <span>{t.bgImageBtn}</span>
+        <input type="file" accept="image/*" onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onBackgroundFile?.(file);
+          e.target.value = '';
+        }} />
+      </label>}
+    </div>)}
+    {hasBgTools && backgroundError && <p className="notice error" role="alert">{backgroundError}</p>}
   </div>;
 }
 
@@ -68,10 +120,8 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
   onTest: () => void;
 }) {
   const presetId = useId();
-  const volumeId = useId();
   const fileId = useId();
   const t = uiText[useLang()];
-  const pct = Math.round(sound.volume * 100);
   const canTest = sound.preset !== 'none' && (sound.preset !== 'custom' || Boolean(sound.customBuffer));
   return <div className="parameter-list">
     <div className="parameter">
@@ -101,14 +151,7 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
       {error && <p className="notice error" role="alert">{error}</p>}
     </div>
     {sound.preset !== 'none' && <div className="parameter">
-      <div className="parameter-heading"><label id={`${volumeId}-label`} htmlFor={volumeId}>{t.soundVolume}<small> · %</small></label></div>
-      <div className="numeric">
-        <input id={volumeId} type="range" aria-labelledby={`${volumeId}-label`} aria-valuetext={`${pct}%`}
-          style={{ backgroundImage: `linear-gradient(to right, var(--md-sys-color-primary) ${pct}%, var(--md-sys-color-secondary-container) 0)` }}
-          min={0} max={100} step={5} value={pct}
-          onChange={(e) => onChange({ ...sound, volume: +e.target.value / 100 })} />
-        <output className="numeric-value" htmlFor={volumeId}>{pct}%</output>
-      </div>
+      <PercentSlider label={t.soundVolume} value={sound.volume} onChange={(volume) => onChange({ ...sound, volume })} />
     </div>}
   </div>;
 }
@@ -120,7 +163,7 @@ const sectionMeta = [
   { mode: 'live', icon: 'sun' },
 ] as const;
 
-export function Inspector({ preset, params, locked, error, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound }: {
+export function Inspector({ preset, params, locked, error, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
   preset: Preset; params: Parameters; locked: ReadonlySet<string>; error: string;
   section: InspectorSection; selectSection: (section: InspectorSection) => void;
   level: InspectorLevel; selectLevel: (level: InspectorLevel) => void;
@@ -128,6 +171,8 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
   randomize: (scope: Variation) => void; reset: () => void;
   sound?: SoundConfig; soundError?: string;
   onSoundChange?: (next: SoundConfig) => void; onSoundFile?: (file: File) => void; onTestSound?: () => void;
+  backgroundImage?: BackgroundImage | null; backgroundError?: string;
+  onBackgroundFile?: (file: File) => void; onBackgroundDim?: (dim: number) => void; onBackgroundClear?: () => void;
 }) {
   const [scope, setScope] = useState<Variation>('all');
   const sectionName = useId();
@@ -172,7 +217,8 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
       {[...new Set(fields.map(([, field]) => field.group))].map((group, index) => <details key={group} open={level === 'simple' || index === 0 ? true : undefined}>
         <summary>{group}<Icon name="chevron" /></summary>
         <div className="parameter-list">{fields.map(([key, field]) => field.group === group && <InspectorField key={key} field={field}
-          value={params[key]!} locked={locked.has(key)} change={(value) => change(key, value)} toggleLock={() => toggleLock(key)} />)}</div>
+          value={params[key]!} locked={locked.has(key)} change={(value) => change(key, value)} toggleLock={() => toggleLock(key)}
+          {...(key === 'background' ? { backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear } : {})} />)}</div>
       </details>)}
     </div>)}
     {preset.passSound && onSoundChange && onSoundFile && onTestSound && <div hidden={active?.mode !== 'sound'}>
