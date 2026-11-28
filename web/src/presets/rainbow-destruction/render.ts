@@ -3,7 +3,7 @@ import type { BackgroundImage } from '../../media/background.ts';
 import { STEP } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
-import { TAU } from './physics.ts';
+import { RECENT_LIMIT, TAU } from './physics.ts';
 import type { createWorld } from './physics.ts';
 import { halfExtent } from './schema.ts';
 import type { FieldParameters } from './schema.ts';
@@ -42,6 +42,35 @@ function bandsFor(world: World, physics: FieldParameters, mode: string, reverse:
   return bands;
 }
 
+type GridCache = {
+  key: string;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  alive: number;
+  lastTick: number;
+};
+
+const gridCache = new WeakMap<World, GridCache>();
+
+function renderGridTo(
+  ctx: CanvasRenderingContext2D,
+  world: World,
+  bands: Uint8Array,
+  size: number,
+  shift: number,
+  sat: number,
+) {
+  const half = size / 2;
+  const paths = Array.from({ length: BANDS }, () => new Path2D());
+  for (let i = 0; i < world.total; i++) {
+    if (world.strength[i] !== 0) paths[bands[i]!]!.rect(world.xs[i]! - half, world.ys[i]! - half, size, size);
+  }
+  for (const [band, path] of paths.entries()) {
+    ctx.fillStyle = `hsl(${(band * 360 / BANDS + shift) % 360} ${sat}% 60%)`;
+    ctx.fill(path);
+  }
+}
+
 export function drawRainbowField(ctx: CanvasRenderingContext2D, world: World, physics: FieldParameters, visual: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const [hx, hy] = halfExtent(physics);
@@ -58,14 +87,58 @@ export function drawRainbowField(ctx: CanvasRenderingContext2D, world: World, ph
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 
-  // One fill per hue band instead of one style change per cell.
-  const paths = Array.from({ length: BANDS }, () => new Path2D());
-  for (let i = 0; i < world.total; i++) {
-    if (world.strength[i] !== 0) paths[bands[i]!]!.rect(world.xs[i]! - half, world.ys[i]! - half, size, size);
-  }
-  for (const [band, path] of paths.entries()) {
-    ctx.fillStyle = `hsl(${(band * 360 / BANDS + shift) % 360} ${sat}% 60%)`;
-    ctx.fill(path);
+  if (typeof document === 'undefined') {
+    renderGridTo(ctx, world, bands, size, shift, sat);
+  } else {
+    const key = `${width}|${height}|${size}|${visual.colorMode}|${visual.reverse}|${shift}|${sat}`;
+    let grid = gridCache.get(world);
+    const canEraseIncrementally = Boolean(
+      grid
+      && grid.key === key
+      && physics.regen === 0
+      && world.alive <= grid.alive
+      && world.tick >= grid.lastTick
+      && (grid.alive === world.alive || world.recent.length < RECENT_LIMIT || world.recent[0]!.tick <= grid.lastTick),
+    );
+    if (!canEraseIncrementally) {
+      const canvas = grid?.canvas ?? document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const gCtx = canvas.getContext('2d');
+      if (gCtx) {
+        gCtx.setTransform(1, 0, 0, 1, 0, 0);
+        gCtx.globalCompositeOperation = 'source-over';
+        gCtx.clearRect(0, 0, width, height);
+        gCtx.setTransform(scale, 0, 0, scale, width / 2, height / 2);
+        renderGridTo(gCtx, world, bands, size, shift, sat);
+        grid = { key, canvas, ctx: gCtx, alive: world.alive, lastTick: world.tick };
+        gridCache.set(world, grid);
+      }
+    } else if (grid && grid.alive > world.alive) {
+      // Punch out only newly destroyed cells instead of rebuilding up to 20k rects per frame.
+      grid.ctx.globalCompositeOperation = 'destination-out';
+      grid.ctx.fillStyle = '#000';
+      const pad = half + 0.5;
+      for (let r = world.recent.length - 1; r >= 0; r--) {
+        const entry = world.recent[r]!;
+        if (entry.tick <= grid.lastTick) break;
+        grid.ctx.fillRect(world.xs[entry.cell]! - pad, world.ys[entry.cell]! - pad, pad * 2, pad * 2);
+      }
+      grid.ctx.globalCompositeOperation = 'source-over';
+      grid.alive = world.alive;
+      grid.lastTick = world.tick;
+    } else if (grid) {
+      grid.lastTick = world.tick;
+    }
+
+    if (grid) {
+      ctx.save();
+      ctx.resetTransform();
+      ctx.drawImage(grid.canvas, 0, 0);
+      ctx.restore();
+    } else {
+      renderGridTo(ctx, world, bands, size, shift, sat);
+    }
   }
 
   const sparks = Number(visual.sparks), life = Number(visual.sparkLife);

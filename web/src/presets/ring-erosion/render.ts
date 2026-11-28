@@ -19,16 +19,12 @@ export function drawRingErosion(ctx: CanvasRenderingContext2D, world: ReturnType
   fillBackground(ctx, width, height, String(visual.background), background);
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
-  ctx.lineWidth = physics.thickness;
   ctx.lineCap = 'butt';
   for (const [i, ring] of world.rings.entries()) {
     const hue = from + (to - from) * i / Math.max(1, world.rings.length - 1);
     ctx.strokeStyle = `hsl(${hue} 90% ${lightness}%)`;
-    ctx.shadowColor = ctx.strokeStyle;
-    ctx.shadowBlur = glow * scale;
     const base = world.ringAngle(i, frameTick);
     // One path per ring keeps the draw cost flat in the number of segments.
-    ctx.globalAlpha = 1;
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
       const s = world.strength[i * n + k]!;
@@ -36,27 +32,37 @@ export function drawRingErosion(ctx: CanvasRenderingContext2D, world: ReturnType
       ctx.moveTo(Math.cos(base + k * arc) * ring.radius, Math.sin(base + k * arc) * ring.radius);
       ctx.arc(0, 0, ring.radius, base + k * arc, base + (k + 1) * arc);
     }
+    if (glow > 0) {
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = physics.thickness + glow * 0.9;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = physics.thickness;
     ctx.stroke();
   }
-  ctx.shadowBlur = 0;
   ctx.lineCap = 'round';
   ctx.strokeStyle = String(visual.trailColor);
   for (const m of world.movers) {
     const length = Math.min(m.trail.length - 1, trail);
-    for (let i = length; i > 0; i--) {
-      const a = m.trail.at(-i - 1)!, b = m.trail.at(-i)!;
+    const step = length > 40 ? 2 : 1;
+    ctx.lineWidth = physics.size * 0.8;
+    for (let i = length; i > 0; i -= step) {
+      const prev = Math.max(0, i - step);
+      const a = m.trail.at(-prev - 1)!, b = m.trail.at(-i - 1)!;
       ctx.globalAlpha = (1 - i / (length + 1)) ** 1.5 * 0.8;
-      ctx.lineWidth = physics.size * 0.8;
       ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(a.x, a.y);
       ctx.stroke();
     }
   }
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#ffffff';
-  ctx.shadowColor = String(visual.trailColor);
-  ctx.shadowBlur = glow * scale * 1.5;
+  if (glow > 0) {
+    ctx.shadowColor = String(visual.trailColor);
+    ctx.shadowBlur = glow * scale * 1.5;
+  }
   for (const m of world.movers) {
     ctx.beginPath();
     ctx.arc(m.x, m.y, physics.size, 0, TAU);

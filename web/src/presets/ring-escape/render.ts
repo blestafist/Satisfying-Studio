@@ -8,6 +8,7 @@ import type { Parameters } from '../../simulation/preset.ts';
 const palettes: Record<string, [number, number, number]> = {
   spectrum: [187, 412, 77], dusk: [217, 320, 73], mint: [108, 208, 72], heat: [310, 410, 76],
 };
+const haloCache = new WeakMap<CanvasRenderingContext2D, CanvasGradient>();
 
 export function visibleArc(ring: Ring, physics: RingParameters, frameTick: number) {
   const progress = ring.removedAt === null ? 0 : Math.min(1, (frameTick - ring.removedAt) / 34);
@@ -32,9 +33,13 @@ export function drawRingEscape(ctx: CanvasRenderingContext2D, world: ReturnType<
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 
-  const halo = ctx.createRadialGradient(0, 0, 20, 0, 0, 367);
-  halo.addColorStop(0, 'rgba(131,100,240,.16)');
-  halo.addColorStop(1, 'rgba(131,100,240,0)');
+  let halo = haloCache.get(ctx);
+  if (!halo) {
+    halo = ctx.createRadialGradient(0, 0, 20, 0, 0, 367);
+    halo.addColorStop(0, 'rgba(131,100,240,.16)');
+    halo.addColorStop(1, 'rgba(131,100,240,0)');
+    haloCache.set(ctx, halo);
+  }
   ctx.fillStyle = halo;
   ctx.fillRect(-367, -367, 734, 734);
 
@@ -64,12 +69,14 @@ export function drawRingEscape(ctx: CanvasRenderingContext2D, world: ReturnType<
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    ctx.shadowColor = String(visual.ballColor);
-    ctx.shadowBlur = glow * scale * 1.8;
+    if (glow > 0) {
+      ctx.shadowColor = String(visual.ballColor);
+      ctx.shadowBlur = glow * scale * 1.8;
+    }
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, physics.radius, 0, TAU);
     ctx.fill();
-    ctx.shadowBlur = 0;
+    if (glow > 0) ctx.shadowBlur = 0;
   }
   ctx.restore();
 }

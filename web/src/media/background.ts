@@ -9,18 +9,19 @@ export type BackgroundImage = {
 
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 export const DEFAULT_BG_DIM = 0.25;
+const MAX_IMAGE_SIDE = 1920;
 
-/** Fills the canvas with the solid fallback color, then draws a cover-fitted background image and optional dark overlay. */
-export function fillBackground(
+const backdropCache = new WeakMap<BackgroundImage, { key: string; canvas: HTMLCanvasElement }>();
+
+function drawScaledBackground(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   color: string,
-  image?: BackgroundImage | null,
+  image: BackgroundImage,
 ) {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, width, height);
-  if (!image || image.width <= 0 || image.height <= 0) return;
   const scale = Math.max(width / image.width, height / image.height);
   const drawW = image.width * scale;
   const drawH = image.height * scale;
@@ -31,17 +32,56 @@ export function fillBackground(
   }
 }
 
-/** Decodes an uploaded image file into an independent GPU/canvas source without retaining blob URLs. */
+/** Fills the canvas with the solid fallback color, then draws a cached cover-fitted background image and optional dark overlay. */
+export function fillBackground(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  color: string,
+  image?: BackgroundImage | null,
+) {
+  if (!image || image.width <= 0 || image.height <= 0) {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, width, height);
+    return;
+  }
+  if (typeof document === 'undefined') {
+    drawScaledBackground(ctx, width, height, color, image);
+    return;
+  }
+  const key = `${width}|${height}|${color}|${image.dim}`;
+  const cached = backdropCache.get(image);
+  if (cached?.key === key) {
+    ctx.drawImage(cached.canvas, 0, 0);
+    return;
+  }
+  const offscreen = cached?.canvas ?? document.createElement('canvas');
+  offscreen.width = width;
+  offscreen.height = height;
+  const offCtx = offscreen.getContext('2d', { alpha: false });
+  if (!offCtx) {
+    drawScaledBackground(ctx, width, height, color, image);
+    return;
+  }
+  drawScaledBackground(offCtx, width, height, color, image);
+  backdropCache.set(image, { key, canvas: offscreen });
+  ctx.drawImage(offscreen, 0, 0);
+}
+
+/** Decodes an uploaded image file into a bounded-size independent GPU/canvas source without retaining blob URLs. */
 export async function loadBackgroundImage(file: File, dim = DEFAULT_BG_DIM): Promise<BackgroundImage> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const width = img.naturalWidth;
-    const height = img.naturalHeight;
-    if (width <= 0 || height <= 0) throw new Error('Invalid image dimensions.');
-    if (typeof createImageBitmap === 'function') {
+    const natW = img.naturalWidth;
+    const natH = img.naturalHeight;
+    if (natW <= 0 || natH <= 0) throw new Error('Invalid image dimensions.');
+    const capScale = Math.min(1, MAX_IMAGE_SIDE / Math.max(natW, natH));
+    const width = Math.max(1, Math.round(natW * capScale));
+    const height = Math.max(1, Math.round(natH * capScale));
+    if (capScale === 1 && typeof createImageBitmap === 'function') {
       try {
         const bitmap = await createImageBitmap(img);
         return { name: file.name, source: bitmap, width, height, dim, close: () => bitmap.close() };
@@ -54,7 +94,7 @@ export async function loadBackgroundImage(file: File, dim = DEFAULT_BG_DIM): Pro
     copy.height = height;
     const copyCtx = copy.getContext('2d');
     if (copyCtx) {
-      copyCtx.drawImage(img, 0, 0);
+      copyCtx.drawImage(img, 0, 0, width, height);
       return {
         name: file.name,
         source: copy,

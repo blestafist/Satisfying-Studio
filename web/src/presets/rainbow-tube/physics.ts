@@ -52,7 +52,6 @@ export function createWorld(p: TubeParameters, seed: number) {
   function step() {
     if (world.finished) return;
     world.tick++;
-    const prevX = ball.x, prevY = ball.y, prevR = ball.r;
 
     for (let s = 0; s < substeps; s++) {
       ball.vy += p.gravity * dt;
@@ -100,17 +99,21 @@ export function createWorld(p: TubeParameters, seed: number) {
       }
     }
 
-    const moveDist = Math.hypot(ball.x - prevX, ball.y - prevY);
-    const maxStep = Math.max(4, ball.r * 0.45);
-    const segments = Math.min(4, Math.max(1, Math.ceil(moveDist / maxStep)));
-    for (let k = 1; k <= segments; k++) {
-      const f = k / segments;
-      trail.push({
-        x: prevX + (ball.x - prevX) * f,
-        y: prevY + (ball.y - prevY) * f,
-        r: prevR + (ball.r - prevR) * f,
-        tick: world.tick,
-      });
+    const prevSample = trail[trail.length - 1]!;
+    const sampleDist = Math.hypot(ball.x - prevSample.x, ball.y - prevSample.y);
+    const minSample = Math.max(2.5, ball.r * 0.25);
+    if (sampleDist >= minSample || world.lastBounceTick === world.tick) {
+      const maxStep = Math.max(4, ball.r * 0.45);
+      const segments = Math.min(4, Math.max(1, Math.ceil(sampleDist / maxStep)));
+      for (let k = 1; k <= segments; k++) {
+        const f = k / segments;
+        trail.push({
+          x: prevSample.x + (ball.x - prevSample.x) * f,
+          y: prevSample.y + (ball.y - prevSample.y) * f,
+          r: prevSample.r + (ball.r - prevSample.r) * f,
+          tick: world.tick,
+        });
+      }
     }
     const cutoff = world.tick - TRAIL_MAX_TICKS;
     while (trail.length > 1 && trail[0]!.tick < cutoff) trail.shift();

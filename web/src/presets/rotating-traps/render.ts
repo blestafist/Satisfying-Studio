@@ -31,18 +31,21 @@ export function drawRotatingTraps(ctx: CanvasRenderingContext2D, world: ReturnTy
   ctx.stroke();
 
   ctx.lineCap = 'round';
-  ctx.lineWidth = physics.thickness;
   for (let i = 0; i < physics.count; i++) {
     const t = world.trapAt(i, world.time);
     const color = palette[i % palette.length]!;
     ctx.strokeStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = glow * scale;
     ctx.beginPath();
     ctx.arc(t.x, t.y, t.r, t.angle + gap, t.angle + TAU - gap);
+    if (glow > 0) {
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = physics.thickness + glow * 0.9;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = physics.thickness;
     ctx.stroke();
   }
-  ctx.shadowBlur = 0;
 
   ctx.fillStyle = String(visual.ballColor);
   for (const ball of world.balls) {
@@ -57,8 +60,10 @@ export function drawRotatingTraps(ctx: CanvasRenderingContext2D, world: ReturnTy
     }
   }
   ctx.globalAlpha = 1;
-  ctx.shadowColor = String(visual.ballColor);
-  ctx.shadowBlur = glow * scale * 1.5;
+  if (glow > 0) {
+    ctx.shadowColor = String(visual.ballColor);
+    ctx.shadowBlur = glow * scale * 1.5;
+  }
   for (const ball of world.balls) {
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, physics.radius, 0, TAU);
