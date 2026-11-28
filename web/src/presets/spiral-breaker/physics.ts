@@ -1,4 +1,4 @@
-import { STEP, TICKS_PER_SECOND } from '../../simulation/clock.ts';
+import { STEP } from '../../simulation/clock.ts';
 import type { SimEvent } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
 import type { SpiralParameters } from './schema.ts';
@@ -6,14 +6,24 @@ import type { SpiralParameters } from './schema.ts';
 export const TAU = Math.PI * 2;
 export const RECENT_LIMIT = 360;
 const SEGMENTS_PER_TURN = 64;
-// End the outermost turn cleanly on the bottom-right (~4:30 o'clock) with no pinching double ring.
-const MOUTH_ANGLE = 0.55;
+// Bottom center (6 o'clock) entrance/exit mouth.
+const MOUTH_ANGLE = Math.PI / 2;
 const SOUND_COOLDOWN_TICKS = 4;
 const MAX_LOOSE_BALLS = 260;
-const MAX_SHOT_SPEED = 1400;
+const MAX_SHOT_SPEED = 1600;
 
 export type Segment = { ax: number; ay: number; bx: number; by: number; lenSq: number };
-export type WhiteBall = { x: number; y: number; vx: number; vy: number; escaped: boolean };
+export type WhiteBall = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  prevAngle: number;
+  progress: number;
+  peakProgress: number;
+  triggeredNext: boolean;
+  escaped: boolean;
+};
 export type LooseNode = { x: number; y: number; vx: number; vy: number };
 
 function spiralRadius(t: number, maxTheta: number, inner: number, outer: number) {
@@ -87,7 +97,6 @@ export function createWorld(p: SpiralParameters, seed: number) {
     return false;
   }
 
-  // Compute the outer spiral boundary radius at polar angle (x, y) so nodes fill strictly inside the spiral turns.
   function outerSpiralBoundAt(x: number, y: number) {
     const angle = Math.atan2(y, x);
     let diff = (MOUTH_ANGLE - angle) % TAU;
@@ -134,9 +143,8 @@ export function createWorld(p: SpiralParameters, seed: number) {
   const fill = starts.slice(0, -1);
   for (let i = 0; i < total; i++) items[fill[bucketOf(xs[i]!, ys[i]!)]!++] = i;
 
-  const launchAngle = MOUTH_ANGLE - 0.16;
+  const launchAngle = MOUTH_ANGLE - 0.24;
   const launchR = p.outer - corridor * 0.5;
-  const launchIntervalTicks = Math.max(12, Math.round(p.launchInterval * TICKS_PER_SECOND));
   const substeps = Math.max(3, Math.ceil(MAX_SHOT_SPEED * STEP / Math.max(2, p.ballRadius * 0.4)));
   const dt = STEP / substeps;
   const hitDistSq = (p.ballRadius + p.nodeRadius + 1) ** 2;
@@ -146,7 +154,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
   const recent: { cell: number; tick: number }[] = [];
   const events: SimEvent[] = [];
   let shotsFired = 0;
-  let nextLaunchTick = 0;
+  let queuedShot = false;
   let lastSoundTick = -SOUND_COOLDOWN_TICKS;
 
   const world = {
@@ -156,20 +164,29 @@ export function createWorld(p: SpiralParameters, seed: number) {
   };
 
   function fireNextBall() {
-    if (balls.length >= p.maxBalls) return;
+    if (balls.length >= p.maxBalls) {
+      queuedShot = true;
+      return;
+    }
+    queuedShot = false;
     const shotSpeed = Math.min(MAX_SHOT_SPEED, p.startSpeed + shotsFired * p.speedStep);
     shotsFired++;
     world.shotsFired = shotsFired;
-    // Shoot tangentially counter-clockwise into the spiral channel near the outer ceiling.
+    // Shoot tangentially counter-clockwise (right-then-up) from the bottom entrance.
     const tangent = launchAngle - Math.PI / 2;
+    const x = launchR * Math.cos(launchAngle);
+    const y = launchR * Math.sin(launchAngle);
     balls.push({
-      x: launchR * Math.cos(launchAngle),
-      y: launchR * Math.sin(launchAngle),
+      x,
+      y,
       vx: shotSpeed * Math.cos(tangent),
       vy: shotSpeed * Math.sin(tangent),
+      prevAngle: Math.atan2(y, x),
+      progress: 0,
+      peakProgress: 0,
+      triggeredNext: false,
       escaped: false,
     });
-    nextLaunchTick = world.tick + launchIntervalTicks;
   }
 
   fireNextBall();
@@ -242,10 +259,6 @@ export function createWorld(p: SpiralParameters, seed: number) {
     if (world.finished) return;
     world.tick++;
 
-    if (world.tick >= nextLaunchTick && balls.length < p.maxBalls) {
-      fireNextBall();
-    }
-
     for (let s = 0; s < substeps; s++) {
       for (const ball of balls) {
         ball.vy += p.gravity * dt;
@@ -281,9 +294,28 @@ export function createWorld(p: SpiralParameters, seed: number) {
       }
     }
 
+    if (world.finished) return;
+
+    // Launch a stronger ball only once an active ball starts rolling backward or exits.
+    for (const ball of balls) {
+      const curAngle = Math.atan2(ball.y, ball.x);
+      let delta = curAngle - ball.prevAngle;
+      if (delta > Math.PI) delta -= TAU;
+      else if (delta < -Math.PI) delta += TAU;
+      ball.prevAngle = curAngle;
+      ball.progress -= delta;
+      if (ball.progress > ball.peakProgress) ball.peakProgress = ball.progress;
+
+      if (!ball.triggeredNext && (ball.escaped || (ball.peakProgress - ball.progress > 0.16 && delta > 0.003))) {
+        ball.triggeredNext = true;
+        queuedShot = true;
+      }
+    }
+
     const fallLimit = p.outer + 190;
     for (let i = balls.length - 1; i >= 0; i--) {
       if (balls[i]!.y > fallLimit || Math.hypot(balls[i]!.x, balls[i]!.y) > p.outer + 260) {
+        if (!balls[i]!.triggeredNext) queuedShot = true;
         balls.splice(i, 1);
       }
     }
@@ -291,6 +323,10 @@ export function createWorld(p: SpiralParameters, seed: number) {
       if (looseNodes[i]!.y > fallLimit || Math.hypot(looseNodes[i]!.x, looseNodes[i]!.y) > p.outer + 260) {
         looseNodes.splice(i, 1);
       }
+    }
+
+    if ((queuedShot || balls.length === 0) && balls.length < p.maxBalls) {
+      fireNextBall();
     }
   }
 

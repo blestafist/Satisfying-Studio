@@ -37,10 +37,22 @@ test('Spiral Breaker defaults are valid, deterministic across FPS and launch pro
 });
 
 test('strong launch climbs through spiral to center crystal and finishes round', () => {
-  const strong = { ...base, startSpeed: 1050, speedStep: 120, turns: 3 };
+  const strong = { ...base, startSpeed: 1200, speedStep: 120, turns: 3 };
   const world = createWorld(strong, 17);
   for (let i = 0; i < 15 * TICKS_PER_SECOND && !world.finished; i++) world.step();
   assert.equal(world.finished, true);
   assert.ok(preset.validate({ ...base, outer: base.inner + 20 }));
   assert.ok(preset.validate({ ...base, turns: 6.5, ballRadius: 20 }));
+});
+
+test('new ball only launches after previous ball starts rolling backward', () => {
+  // While the ball is still climbing upward on a fast launch, shotsFired stays 1.
+  const climbing = createWorld({ ...base, startSpeed: 950, gravity: 400 }, 17);
+  for (let i = 0; i < 60; i++) climbing.step();
+  assert.equal(climbing.shotsFired, 1);
+
+  // Weak bottom launch stalls, rolls backward, and immediately triggers shot 2.
+  const weak = createWorld({ ...base, startSpeed: 300, speedStep: 100 }, 17);
+  for (let i = 0; i < 3 * TICKS_PER_SECOND && weak.shotsFired === 1; i++) weak.step();
+  assert.ok(weak.shotsFired >= 2, `expected next shot once weak shot rolled back, got ${weak.shotsFired}`);
 });
