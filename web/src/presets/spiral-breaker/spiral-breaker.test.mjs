@@ -62,7 +62,19 @@ test('default is 1 climbing ball, spawns next on rollback, fades old one and pro
 
   // Default progression reaches the crystal smoothly across multiple turns (roughly 2-3 boosts per turn).
   const full = createWorld(base, 42017);
-  for (let i = 0; i < 60 * TICKS_PER_SECOND && !full.finished; i++) full.step();
+  let maxLoose = 0;
+  for (let i = 0; i < 60 * TICKS_PER_SECOND && !full.finished; i++) {
+    full.step();
+    if (full.looseNodes.length > maxLoose) maxLoose = full.looseNodes.length;
+  }
   assert.equal(full.finished, true);
   assert.ok(full.shotsFired >= 7 && full.shotsFired <= 16, `expected 7..16 progressive shots for 5 turns, got ${full.shotsFired}`);
+  assert.ok(maxLoose < 160, `expected loose blue balls to dissipate instead of piling up, peak was ${maxLoose}`);
+
+  // Once no new sleeping nodes are disturbed, loose blue debris fades away instead of piling up.
+  const drain = createWorld({ ...base, startSpeed: 500, speedStep: 0 }, 17);
+  for (let i = 0; i < 60; i++) drain.step();
+  assert.ok(drain.woken > 5);
+  for (let i = 0; i < 2 * TICKS_PER_SECOND; i++) drain.step();
+  assert.equal(drain.looseNodes.length, 0, 'aged loose blue balls should fade out instead of piling up at bottom');
 });

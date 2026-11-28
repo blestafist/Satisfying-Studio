@@ -3,7 +3,7 @@ import type { BackgroundImage } from '../../media/background.ts';
 import { STEP } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
-import { RECENT_LIMIT, ROLLBACK_FADE_TICKS, TAU } from './physics.ts';
+import { LOOSE_NODE_LIFE_TICKS, RECENT_LIMIT, ROLLBACK_FADE_TICKS, TAU } from './physics.ts';
 import type { Segment, createWorld } from './physics.ts';
 import type { SpiralParameters } from './schema.ts';
 
@@ -176,18 +176,22 @@ export function drawSpiralBreaker(
     }
   }
 
-  // Draw live physics blue balls knocked loose from the spiral corridor.
+  // Draw live physics blue balls knocked loose from the spiral corridor, fading out before piling up.
   if (world.looseNodes.length > 0) {
     ctx.fillStyle = nodeColor;
     ctx.strokeStyle = '#6fe3ff';
     ctx.lineWidth = 0.9;
-    ctx.beginPath();
     for (const n of world.looseNodes) {
-      ctx.moveTo(n.x + physics.nodeRadius, n.y);
-      ctx.arc(n.x, n.y, physics.nodeRadius, 0, TAU);
+      const life = Math.max(0, 1 - n.age / LOOSE_NODE_LIFE_TICKS);
+      const alpha = Math.min(1, life * 1.45);
+      const radius = physics.nodeRadius * (0.55 + 0.45 * alpha);
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, radius, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
     }
-    ctx.fill();
-    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   if (sparks > 0 && world.recent.length > 0) {

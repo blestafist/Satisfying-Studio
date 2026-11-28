@@ -9,9 +9,10 @@ const SEGMENTS_PER_TURN = 64;
 // Bottom center (6 o'clock) entrance/exit mouth.
 const MOUTH_ANGLE = Math.PI / 2;
 const SOUND_COOLDOWN_TICKS = 4;
-const MAX_LOOSE_BALLS = 260;
+const MAX_LOOSE_BALLS = 200;
 const MAX_SHOT_SPEED = 1800;
 export const ROLLBACK_FADE_TICKS = 36;
+export const LOOSE_NODE_LIFE_TICKS = 72;
 
 export type Segment = { ax: number; ay: number; bx: number; by: number; lenSq: number };
 export type WhiteBall = {
@@ -26,7 +27,7 @@ export type WhiteBall = {
   rollbackTicks: number;
   escaped: boolean;
 };
-export type LooseNode = { x: number; y: number; vx: number; vy: number };
+export type LooseNode = { x: number; y: number; vx: number; vy: number; age: number };
 
 function spiralRadius(t: number, maxTheta: number, inner: number, outer: number) {
   return inner + (outer - inner) * (t / maxTheta);
@@ -254,6 +255,7 @@ export function createWorld(p: SpiralParameters, seed: number) {
             y: ys[cell]!,
             vx: ball.vx * 0.25 + (dx / d) * kick + (random() - 0.5) * 60,
             vy: ball.vy * 0.25 + (dy / d) * kick - 30 - random() * 50,
+            age: 0,
           });
           if (looseNodes.length > MAX_LOOSE_BALLS) looseNodes.shift();
         }
@@ -335,7 +337,11 @@ export function createWorld(p: SpiralParameters, seed: number) {
       }
     }
     for (let i = looseNodes.length - 1; i >= 0; i--) {
-      if (looseNodes[i]!.y > fallLimit || Math.hypot(looseNodes[i]!.x, looseNodes[i]!.y) > p.outer + 260) {
+      const n = looseNodes[i]!;
+      const spdSq = n.vx * n.vx + n.vy * n.vy;
+      // Settle-accelerated aging prevents loose balls from pooling at the bottom of spiral loops.
+      n.age += spdSq < 3600 ? 2 : 1;
+      if (n.age >= LOOSE_NODE_LIFE_TICKS || n.y > fallLimit || Math.hypot(n.x, n.y) > p.outer + 260) {
         looseNodes.splice(i, 1);
       }
     }
