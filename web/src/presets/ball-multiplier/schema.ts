@@ -9,24 +9,26 @@ export const actions = {
   remove: '−1 (убрать шарик)', split: 'Разделить', color: 'Сменить цвет', speed: 'Ускорить',
 } as const;
 export type Action = keyof typeof actions;
-const action = (label: string, initial: Action, advanced?: boolean) => ({ kind: 'choice', mode: 'reset', group: triggers, label, initial, options: actions, advanced }) as const;
+const action = (label: string, initial: Action, advanced?: boolean, visible?: (p: Parameters) => boolean) =>
+  ({ kind: 'choice', mode: 'reset', group: triggers, label, initial, options: actions, advanced, visible }) as const;
+const hasArcs = (p: Parameters) => Number(p.arcs) > 0;
 
 export const schema = {
   arena: number(arena, 'Радиус арены', 300, 200, 320, 1, 'ед.', [280, 316], true),
   arcs: number(arena, 'Количество дуг', 3, 0, 6, 1, undefined, [2, 4]),
-  arcInner: number(arena, 'Радиус первой дуги', 60, 30, 200, 1, 'ед.', [45, 80], true),
-  arcStep: number(arena, 'Шаг между дугами', 50, 20, 120, 1, 'ед.', [40, 60], true),
-  thickness: number(arena, 'Толщина дуги', 6, 2, 14, 1, 'ед.', [4, 8], true),
-  gap: number(arena, 'Ширина проёма', 110, 30, 240, 1, '°', [80, 150], true),
-  spin: number(arena, 'Вращение дуг', 30, -180, 180, 1, '°/с', [-60, 60]),
-  direction: { kind: 'choice', mode: 'reset', group: arena, label: 'Направление', initial: 'alternate', options: { same: 'Общее', alternate: 'Чередовать' }, advanced: true },
+  arcInner: { ...number(arena, 'Радиус первой дуги', 60, 30, 200, 1, 'ед.', [45, 80], true), visible: hasArcs },
+  arcStep: { ...number(arena, 'Шаг между дугами', 50, 20, 120, 1, 'ед.', [40, 60], true), visible: (p: Parameters) => Number(p.arcs) > 1 },
+  thickness: { ...number(arena, 'Толщина дуги', 6, 2, 14, 1, 'ед.', [4, 8], true), visible: hasArcs },
+  gap: { ...number(arena, 'Ширина проёма', 110, 30, 240, 1, '°', [80, 150], true), visible: hasArcs },
+  spin: { ...number(arena, 'Вращение дуг', 30, -180, 180, 1, '°/с', [-60, 60]), visible: hasArcs },
+  direction: { kind: 'choice', mode: 'reset', group: arena, label: 'Направление', initial: 'alternate', options: { same: 'Общее', alternate: 'Чередовать' }, advanced: true, visible: (p: Parameters) => Number(p.arcs) > 1 && p.spin !== 0 },
   triggers: number(triggers, 'Количество триггеров', 3, 1, 4, 1, undefined, [2, 4]),
   triggerRadius: number(triggers, 'Радиус триггера', 38, 15, 70, 1, 'ед.', [30, 48], true),
   cooldown: { ...number(triggers, 'Пауза триггера', 0.15, 0, 3, 0.05, 'с', [0.05, 0.4], true), hint: 'После срабатывания триггер молчит это время; удержание внутри не срабатывает повторно.' },
   action1: action('Триггер 1', 'x2'),
-  action2: action('Триггер 2', 'x3'),
-  action3: action('Триггер 3', 'remove'),
-  action4: action('Триггер 4', 'split', true),
+  action2: action('Триггер 2', 'x3', undefined, (p) => Number(p.triggers) >= 2),
+  action3: action('Триггер 3', 'remove', undefined, (p) => Number(p.triggers) >= 3),
+  action4: action('Триггер 4', 'split', true, (p) => Number(p.triggers) >= 4),
   balls: number(balls, 'Начальное число шариков', 1, 1, 16, 1, undefined, [1, 3]),
   maxBalls: { ...number(balls, 'Бюджет шариков', 256, 8, 512, 8, undefined, undefined, true), hint: 'Лишние копии не создаются; лимит сам по себе не завершает сцену.' },
   radius: number(balls, 'Радиус шарика', 6, 3, 14, 1, 'ед.', [4, 8], true),

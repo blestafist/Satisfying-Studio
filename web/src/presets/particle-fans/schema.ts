@@ -15,7 +15,7 @@ export const schema = {
   speed: number(balls, 'Скорость шариков', 65, 0, 1200, 1, 'ед./с', [60, 105], true),
   rays: number(fan, 'Лучей на шарик', 12, 1, 16, 1, undefined, [9, 14]),
   length: { ...number(fan, 'Предел длины луча', 0, 0, 620, 5, 'ед.', undefined, true), hint: 'Ноль — луч до границы арены.' },
-  aperture: number(fan, 'Угол раскрытия', 100, 8, 360, 1, '°', [68, 118]),
+  aperture: { ...number(fan, 'Угол раскрытия', 100, 8, 360, 1, '°', [68, 118]), visible: (p: Parameters) => Number(p.rays) > 1 },
   spin: number(fan, 'Скорость поворота', 42, 0, 180, 1, '°/с', [30, 66]),
   direction: { kind: 'choice', mode: 'reset', group: fan, label: 'Ориентация веера', initial: 'alternate', hint: 'При слежении скорость поворота ограничивает подстройку к движению шарика.',
     options: { clockwise: 'По часовой стрелке', counterclockwise: 'Против часовой стрелки', alternate: 'Чередовать', heading: 'Плавно по движению' } },
@@ -26,8 +26,8 @@ export const schema = {
   blend: { kind: 'choice', mode: 'live', group: light, label: 'Наложение света', initial: 'add', options: { add: 'Аддитивное', normal: 'Обычное' }, advanced: true },
   glow: { ...number(light, 'Ореол', 8, 0, 20, 1, 'ед.', [4, 12]), mode: 'live' },
   sparks: { ...number(effects, 'Искр на попадание', 6, 0, 10, 1, undefined, [3, 8]), mode: 'live' },
-  sparkSpeed: { ...number(effects, 'Скорость частиц', 100, 0, 260, 5, 'ед./с', [70, 155], true), mode: 'live' },
-  sparkLife: { ...number(effects, 'Время жизни частиц', 0.55, 0.1, 1.5, 0.05, 'с', [0.25, 0.8], true), mode: 'live' },
+  sparkSpeed: { ...number(effects, 'Скорость частиц', 100, 0, 260, 5, 'ед./с', [70, 155], true), mode: 'live', visible: (p: Parameters) => Number(p.sparks) > 0 },
+  sparkLife: { ...number(effects, 'Время жизни частиц', 0.55, 0.1, 1.5, 0.05, 'с', [0.25, 0.8], true), mode: 'live', visible: (p: Parameters) => Number(p.sparks) > 0 },
   trailFade: { ...number(effects, 'Время затухания следа', 0.55, 0, 1.25, 0.05, 'с', [0.25, 0.85], true), mode: 'live' },
 } satisfies Schema;
 

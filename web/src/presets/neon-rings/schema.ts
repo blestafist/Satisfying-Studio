@@ -1,6 +1,6 @@
 import { physicsSchema } from '../ring-escape/schema.ts';
 import { TRAIL_LIMIT } from '../ring-escape/physics.ts';
-import type { Schema } from '../../simulation/preset.ts';
+import type { Parameters, Schema } from '../../simulation/preset.ts';
 
 export const palettes = {
   ion: { label: 'Ионный спектр', hues: [76, 169, 219] },
@@ -23,14 +23,15 @@ export const schema = {
   hueSpeed: { ...slider(color, 'Сдвиг оттенка', 14, -90, 90, 1, '°/с', true), vary: [-24, 36],
     hint: 'При 0°/с цвета не меняются со временем.' },
   glow: { ...slider(lighting, 'Сила ореола', 64, 0, 100, 1, '%'), vary: [25, 90] },
-  glowRadius: { ...slider(lighting, 'Радиус ореола', 7, 1, 16, 1, 'ед.', true), vary: [4, 12] },
+  glowRadius: { ...slider(lighting, 'Радиус ореола', 7, 1, 16, 1, 'ед.', true), vary: [4, 12], visible: (p: Parameters) => Number(p.glow) > 0 || Number(p.bloom) > 0 },
   bloom: { ...slider(lighting, 'Мягкая засветка', 54, 0, 100, 1, '%', true), vary: [20, 75],
     hint: 'Добавляет широкий рассеянный свет позади тонких линий.' },
   chroma: { ...slider(lighting, 'Цветовое расслоение', 1, 0, 4, 0.5, 'ед.', true), vary: [0, 2] },
   glowLayers: { ...slider(lighting, 'Слои засветки', 3, 1, 5, 1, undefined, true),
-    hint: 'Больше слоёв дают более мягкий ореол и увеличивают нагрузку на отрисовку.' },
+    hint: 'Больше слоёв дают более мягкий ореол и увеличивают нагрузку на отрисовку.',
+    visible: (p: Parameters) => Number(p.bloom) > 0 },
   ballColor: { kind: 'color', mode: 'live', group: trail, label: 'Цвет шарика', initial: '#c5fff2' },
   ballLight: { ...slider(trail, 'Яркость шарика', 90, 30, 100, 1, '%', true), vary: [60, 100] },
   trail: { ...slider(trail, 'Длина следа', 38, 0, TRAIL_LIMIT - 1, 1, 'тиков'), vary: [12, TRAIL_LIMIT - 1] },
-  trailOpacity: { ...slider(trail, 'Непрозрачность следа', 68, 0, 100, 1, '%', true), vary: [35, 90] },
+  trailOpacity: { ...slider(trail, 'Непрозрачность следа', 68, 0, 100, 1, '%', true), vary: [35, 90], visible: (p: Parameters) => Number(p.trail) > 0 },
 } satisfies Schema;

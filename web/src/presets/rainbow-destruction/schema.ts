@@ -6,9 +6,9 @@ const field = 'Поле', balls = 'Шарики', damage = 'Разрушение
 
 export const schema = {
   shape: { kind: 'choice', mode: 'reset', group: field, label: 'Форма поля', initial: 'circle', options: { circle: 'Круг', rect: 'Прямоугольник' } },
-  fieldRadius: { ...number(field, 'Радиус круга', 290, 80, 330, 1, 'ед.', [240, 310], true), hint: 'Для круглого поля.' },
-  fieldWidth: { ...number(field, 'Ширина прямоугольника', 560, 100, 660, 10, 'ед.', [460, 640], true), hint: 'Для прямоугольного поля.' },
-  fieldHeight: { ...number(field, 'Высота прямоугольника', 900, 100, 1180, 10, 'ед.', [600, 1100], true), hint: 'Для прямоугольного поля.' },
+  fieldRadius: { ...number(field, 'Радиус круга', 290, 80, 330, 1, 'ед.', [240, 310], true), hint: 'Для круглого поля.', visible: (p: Parameters) => p.shape === 'circle' },
+  fieldWidth: { ...number(field, 'Ширина прямоугольника', 560, 100, 660, 10, 'ед.', [460, 640], true), hint: 'Для прямоугольного поля.', visible: (p: Parameters) => p.shape === 'rect' },
+  fieldHeight: { ...number(field, 'Высота прямоугольника', 900, 100, 1180, 10, 'ед.', [600, 1100], true), hint: 'Для прямоугольного поля.', visible: (p: Parameters) => p.shape === 'rect' },
   layout: { kind: 'choice', mode: 'reset', group: field, label: 'Сетка', initial: 'hex', options: { hex: 'Гексагональная', square: 'Квадратная', scatter: 'Рассеянная' } },
   spacing: number(field, 'Шаг ячеек', 6, 3, 24, 0.5, 'ед.', [5, 9], true),
   cellSize: { ...number(field, 'Размер ячейки', 5, 1, 24, 0.5, 'ед.', [3, 7], true), mode: 'live', hint: 'Только рисунок; разрушение считается по центрам ячеек.' },
@@ -21,13 +21,13 @@ export const schema = {
   regen: { ...number(damage, 'Восстановление через', 0, 0, 30, 0.5, 'с'), hint: 'Ноль — без восстановления: сцена завершается, когда поле разрушено.' },
   colorMode: { kind: 'choice', mode: 'live', group: color, label: 'Раскраска', initial: 'radial',
     options: { radial: 'Радиальная радуга', spiral: 'Спиральная радуга', horizontal: 'Горизонтальные полосы', vertical: 'Вертикальные полосы', angular: 'Угловой градиент', checker: 'Шахматная', noise: 'Шум' } },
-  reverse: { kind: 'choice', mode: 'live', group: color, label: 'Направление палитры', initial: 'forward', options: { forward: 'Прямое', reverse: 'Обратное' }, advanced: true },
+  reverse: { kind: 'choice', mode: 'live', group: color, label: 'Направление палитры', initial: 'forward', options: { forward: 'Прямое', reverse: 'Обратное' }, advanced: true, visible: (p: Parameters) => p.colorMode !== 'checker' },
   hueShift: { ...number(color, 'Сдвиг оттенка', 0, 0, 359, 1, '°', [0, 359], true), mode: 'live' },
   saturation: { ...number(color, 'Насыщенность', 85, 0, 100, 1, '%', [65, 95], true), mode: 'live' },
   background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#0b0914' },
   ballColor: { kind: 'color', mode: 'live', group: color, label: 'Цвет шариков', initial: '#ffffff' },
   sparks: { ...number(color, 'Частиц на ячейку', 1, 0, 4, 1, undefined, [0, 2], true), mode: 'live' },
-  sparkLife: { ...number(color, 'Время жизни частиц', 0.5, 0.1, 1.5, 0.05, 'с', [0.3, 0.8], true), mode: 'live' },
+  sparkLife: { ...number(color, 'Время жизни частиц', 0.5, 0.1, 1.5, 0.05, 'с', [0.3, 0.8], true), mode: 'live', visible: (p: Parameters) => Number(p.sparks) > 0 },
   glow: { ...number(color, 'Свечение шарика', 12, 0, 30, 1, undefined, [4, 20]), mode: 'live' },
 } satisfies Schema;
 

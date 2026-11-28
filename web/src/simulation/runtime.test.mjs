@@ -212,3 +212,66 @@ test('ring-escape world emits deterministic ring-pass events via drainEvents', (
   idle.step();
   assert.deepEqual(idle.drainEvents(), []);
 });
+
+test('dynamic field visibility hides inactive controls across presets', () => {
+  const isShown = (p, values, key) => !p.schema[key].visible || p.schema[key].visible(values);
+  const byId = (id) => presets.find((item) => item.id === id);
+
+  // ring-escape and neon-rings share physics rules
+  for (const id of ['ring-escape', 'neon-rings']) {
+    const p = byId(id);
+    const d = defaults(p.schema);
+    assert.equal(isShown(p, d, 'spinRatio'), false);
+    assert.equal(isShown(p, d, 'spread'), true);
+    assert.equal(isShown(p, { ...d, spinProfile: 'innerFast' }, 'spinRatio'), true);
+    assert.equal(isShown(p, { ...d, spinProfile: 'innerFast' }, 'spread'), false);
+    assert.equal(isShown(p, { ...d, count: 1 }, 'offset'), false);
+    assert.equal(isShown(p, { ...d, count: 1 }, 'spinProfile'), false);
+    assert.equal(isShown(p, { ...d, count: 1 }, 'direction'), false);
+    assert.equal(isShown(p, { ...d, spin: 0 }, 'spinProfile'), false);
+    assert.equal(isShown(p, { ...d, spin: 0, spinDelta: 0, spread: 0 }, 'direction'), false);
+  }
+
+  const neon = byId('neon-rings');
+  const neonBase = defaults(neon.schema);
+  assert.equal(isShown(neon, { ...neonBase, bloom: 0 }, 'glowLayers'), false);
+  assert.equal(isShown(neon, { ...neonBase, glow: 0, bloom: 0 }, 'glowRadius'), false);
+  assert.equal(isShown(neon, { ...neonBase, trail: 0 }, 'trailOpacity'), false);
+
+  const mult = byId('ball-multiplier');
+  const multBase = defaults(mult.schema);
+  for (const key of ['arcInner', 'arcStep', 'thickness', 'gap', 'spin', 'direction']) {
+    assert.equal(isShown(mult, { ...multBase, arcs: 0 }, key), false);
+  }
+  assert.equal(isShown(mult, { ...multBase, triggers: 2 }, 'action2'), true);
+  assert.equal(isShown(mult, { ...multBase, triggers: 2 }, 'action3'), false);
+
+  const fans = byId('particle-fans');
+  const fansBase = defaults(fans.schema);
+  assert.equal(isShown(fans, { ...fansBase, rays: 1 }, 'aperture'), false);
+  assert.equal(isShown(fans, { ...fansBase, sparks: 0 }, 'sparkLife'), false);
+
+  const rainbow = byId('rainbow-destruction');
+  const rainbowBase = defaults(rainbow.schema);
+  assert.equal(isShown(rainbow, { ...rainbowBase, shape: 'circle' }, 'fieldRadius'), true);
+  assert.equal(isShown(rainbow, { ...rainbowBase, shape: 'circle' }, 'fieldWidth'), false);
+  assert.equal(isShown(rainbow, { ...rainbowBase, shape: 'rect' }, 'fieldRadius'), false);
+  assert.equal(isShown(rainbow, { ...rainbowBase, shape: 'rect' }, 'fieldHeight'), true);
+  assert.equal(isShown(rainbow, { ...rainbowBase, colorMode: 'checker' }, 'reverse'), false);
+
+  const erosion = byId('ring-erosion');
+  const erosionBase = defaults(erosion.schema);
+  assert.equal(isShown(erosion, { ...erosionBase, regen: 'none' }, 'regenDelay'), false);
+  assert.equal(isShown(erosion, { ...erosionBase, regen: 'none' }, 'regenRate'), false);
+  assert.equal(isShown(erosion, { ...erosionBase, regen: 'delay' }, 'regenDelay'), true);
+  assert.equal(isShown(erosion, { ...erosionBase, regen: 'delay' }, 'regenRate'), false);
+  assert.equal(isShown(erosion, { ...erosionBase, regen: 'gradual' }, 'regenRate'), true);
+  assert.equal(isShown(erosion, { ...erosionBase, spin: 0 }, 'direction'), false);
+
+  const traps = byId('rotating-traps');
+  const trapsBase = defaults(traps.schema);
+  assert.equal(isShown(traps, { ...trapsBase, orbit: 0 }, 'orbitSpeed'), false);
+  assert.equal(isShown(traps, { ...trapsBase, pulse: 0 }, 'pulseRate'), false);
+  assert.equal(isShown(traps, { ...trapsBase, spin: 0 }, 'spinMode'), false);
+  assert.equal(isShown(traps, { ...trapsBase, spin: 0 }, 'direction'), false);
+});

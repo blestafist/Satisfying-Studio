@@ -4,21 +4,24 @@ const number = (group: string, label: string, initial: number, min: number, max:
   ({ kind: 'number', mode: 'reset', group, label, initial, min, max, step, unit, vary, advanced }) as const;
 const rings = 'Кольца', rotation = 'Вращение', ball = 'Шарики', motion = 'Движение', color = 'Цвет и свет';
 
+const multipleRings = (p: Parameters) => Number(p.count) > 1;
+const anyRingSpin = (p: Parameters) => p.spin !== 0 || p.spinDelta !== 0 || (p.spinProfile === 'uniform' && p.spread !== 0);
+
 export const physicsSchema = {
   count: number(rings, 'Количество колец', 12, 1, 32, 1, undefined, [7, 18]),
   gap: number(rings, 'Ширина проёма', 50, 15, 120, 1, '°', [34, 72]),
   inner: number(rings, 'Внутренний радиус', 45, 32, 124, 1, 'ед.', [38, 74], true),
-  outer: number(rings, 'Внешний радиус', 292, 160, 306, 1, 'ед.', [250, 306], true),
+  outer: { ...number(rings, 'Внешний радиус', 292, 160, 306, 1, 'ед.', [250, 306], true), visible: multipleRings },
   thickness: number(rings, 'Толщина дуги', 5, 2, 9, 1, 'ед.', [2, 6], true),
   outcome: { kind: 'choice', mode: 'reset', group: rings, label: 'После прохода', initial: 'shrink', options: { shrink: 'Сжать дугу', remove: 'Убрать кольцо', keep: 'Оставить кольцо' } },
   spin: number(rotation, 'Скорость вращения', 38, -180, 180, 1, '°/с', [-75, 75]),
-  spinProfile: { kind: 'choice', mode: 'reset', group: rotation, label: 'Скорость по размеру', initial: 'uniform', options: { uniform: 'Одинаковая', innerFast: 'Меньше — быстрее', outerFast: 'Больше — быстрее' } },
-  spinRatio: number(rotation, 'Разница скоростей', 8, 1, 16, 0.5, '×', [2, 12]),
-  spinDelta: number(rotation, 'Перепад скорости к краю', 0, -180, 180, 1, '°/с', [-45, 45], true),
-  spread: number(rotation, 'Разброс скорости', 1, 0, 30, 1, '°/с', [0, 14], true),
+  spinProfile: { kind: 'choice', mode: 'reset', group: rotation, label: 'Скорость по размеру', initial: 'uniform', options: { uniform: 'Одинаковая', innerFast: 'Меньше — быстрее', outerFast: 'Больше — быстрее' }, visible: (p: Parameters) => multipleRings(p) && p.spin !== 0 },
+  spinRatio: { ...number(rotation, 'Разница скоростей', 8, 1, 16, 0.5, '×', [2, 12]), visible: (p: Parameters) => multipleRings(p) && p.spin !== 0 && p.spinProfile !== 'uniform' },
+  spinDelta: { ...number(rotation, 'Перепад скорости к краю', 0, -180, 180, 1, '°/с', [-45, 45], true), visible: multipleRings },
+  spread: { ...number(rotation, 'Разброс скорости', 1, 0, 30, 1, '°/с', [0, 14], true), visible: (p: Parameters) => p.spinProfile === 'uniform' },
   phase: number(rotation, 'Угол первого проёма', -35, -180, 180, 1, '°', [-180, 180], true),
-  offset: number(rotation, 'Смещение проёмов', 15, -90, 90, 1, '°', [-20, 24], true),
-  direction: { kind: 'choice', mode: 'reset', group: rotation, label: 'Направление', initial: 'same', options: { same: 'Общее', alternate: 'Чередовать', reverse: 'Менять при проходе' } },
+  offset: { ...number(rotation, 'Смещение проёмов', 15, -90, 90, 1, '°', [-20, 24], true), visible: multipleRings },
+  direction: { kind: 'choice', mode: 'reset', group: rotation, label: 'Направление', initial: 'same', options: { same: 'Общее', alternate: 'Чередовать', reverse: 'Менять при проходе' }, visible: (p: Parameters) => multipleRings(p) && anyRingSpin(p) },
   balls: number(ball, 'Количество шариков', 1, 1, 5, 1, undefined, [1, 3]),
   radius: number(ball, 'Радиус шарика', 8, 3, 17, 1, 'ед.', [4, 10], true),
   x: number(ball, 'Позиция X', 0, -70, 70, 1, 'ед.', undefined, true),

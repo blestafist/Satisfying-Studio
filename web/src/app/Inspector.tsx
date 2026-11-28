@@ -80,9 +80,9 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
         <select id={presetId} value={sound.preset} onChange={(e) => onChange({ ...sound, preset: e.target.value as SoundPreset })}>
           {SOUND_PRESETS.map((key) => <option key={key} value={key}>{t.soundPresets[key]}</option>)}
         </select>
-        <button type="button" className="button tonal" disabled={!canTest} onClick={onTest}>
+        {sound.preset !== 'none' && <button type="button" className="button tonal" disabled={!canTest} onClick={onTest}>
           <Icon name="volume" /> {t.soundTest}
-        </button>
+        </button>}
       </div>
     </div>
     <div className="parameter">
@@ -100,7 +100,7 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
       </div>
       {error && <p className="notice error" role="alert">{error}</p>}
     </div>
-    <div className="parameter">
+    {sound.preset !== 'none' && <div className="parameter">
       <div className="parameter-heading"><label id={`${volumeId}-label`} htmlFor={volumeId}>{t.soundVolume}<small> · %</small></label></div>
       <div className="numeric">
         <input id={volumeId} type="range" aria-labelledby={`${volumeId}-label`} aria-valuetext={`${pct}%`}
@@ -109,7 +109,7 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
           onChange={(e) => onChange({ ...sound, volume: +e.target.value / 100 })} />
         <output className="numeric-value" htmlFor={volumeId}>{pct}%</output>
       </div>
-    </div>
+    </div>}
   </div>;
 }
 
@@ -135,7 +135,7 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
   const lang = useLang();
   const t = uiText[lang];
   const fields = Object.entries(preset.schema)
-    .filter(([, field]) => level === 'expert' || !field.advanced)
+    .filter(([, field]) => (level === 'expert' || !field.advanced) && (!field.visible || field.visible(params)))
     .map(([key, field]) => [key, translateField(preset.id, key, field, lang)] as const);
   const available = sectionMeta.map((item) => ({
     ...item,

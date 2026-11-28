@@ -1,4 +1,4 @@
-type FieldBase = { label: string; group: string; mode: 'reset' | 'live'; hint?: string; advanced?: boolean };
+type FieldBase = { label: string; group: string; mode: 'reset' | 'live'; hint?: string; advanced?: boolean; visible?: (params: Parameters) => boolean };
 type NumberField = FieldBase & { kind: 'number'; min: number; max: number; step: number; initial: number; unit?: string; vary?: readonly [number, number] };
 type ChoiceField = FieldBase & { kind: 'choice'; initial: string; options: Readonly<Record<string, string>> };
 type ColorField = FieldBase & { kind: 'color'; initial: string };
