@@ -1,7 +1,7 @@
 import { STEP } from '../../simulation/clock.ts';
 import type { SimEvent } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
-import { contactRadius } from './schema.ts';
+import { contactRadius, PASS_MARGIN } from './schema.ts';
 import type { RingParameters } from './schema.ts';
 
 export const TAU = Math.PI * 2;
@@ -62,6 +62,12 @@ export function createWorld(p: RingParameters, seed: number) {
     };
   });
   const thickness = contactRadius(p);
+  const exitRadii = rings.map((ring, i) => {
+    const fullExit = ring.radius + thickness;
+    const next = rings[i + 1];
+    // Leave room to register the passage before the ball hits the next solid face.
+    return next ? Math.min(fullExit, next.radius - thickness - PASS_MARGIN) : fullExit;
+  });
   const margin = Math.max(0, p.inner - thickness - Math.hypot(p.x, p.y) - (p.balls > 1 ? p.radius : 0));
   const ballSeed = seededRandom(seed ^ 0x517cc1b7);
   const spawnPhase = ballSeed() * TAU;
@@ -106,7 +112,7 @@ export function createWorld(p: RingParameters, seed: number) {
           if (ring.removedAt !== null) continue;
           if (distance < ring.radius) ball.passages[i] = 0;
           else if (ball.passages[i] === 0 && Math.abs(wrap(Math.atan2(ball.y, ball.x) - ring.angle)) <= gap) ball.passages[i] = 1;
-          if (distance <= ring.radius + thickness || ball.passages[i] === 2) continue;
+          if (distance <= exitRadii[i]! || ball.passages[i] === 2) continue;
           const passed = ball.passages[i] === 1;
           ball.passages[i] = 2;
           if (!passed) continue;

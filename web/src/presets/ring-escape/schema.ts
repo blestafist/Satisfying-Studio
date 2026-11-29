@@ -38,7 +38,18 @@ export const physicsSchema = {
 
 export const schema = {
   ...physicsSchema,
-  palette: { kind: 'choice', mode: 'live', group: color, label: 'Палитра', initial: 'spectrum', options: { spectrum: 'Спектр', dusk: 'Сумерки', mint: 'Аквамарин', heat: 'Жар' }, hint: 'Цветовая схема градиента от внутреннего кольца к внешнему.' },
+  count: { ...physicsSchema.count, initial: 30 },
+  gap: { ...physicsSchema.gap, initial: 55 },
+  inner: { ...physicsSchema.inner, initial: 55 },
+  outer: { ...physicsSchema.outer, initial: 302 },
+  thickness: { ...physicsSchema.thickness, initial: 9 },
+  outcome: { ...physicsSchema.outcome, initial: 'remove' },
+  spin: { ...physicsSchema.spin, initial: 50 },
+  spinProfile: { ...physicsSchema.spinProfile, initial: 'innerFast' },
+  spinRatio: { ...physicsSchema.spinRatio, initial: 2 },
+  offset: { ...physicsSchema.offset, initial: 6 },
+  radius: { ...physicsSchema.radius, initial: 3 },
+  palette: { kind: 'choice', mode: 'live', group: color, label: 'Палитра', initial: 'dusk', options: { spectrum: 'Спектр', dusk: 'Сумерки', mint: 'Аквамарин', heat: 'Жар' }, hint: 'Цветовая схема градиента от внутреннего кольца к внешнему.' },
   background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#100a23', hint: 'Цвет заливки или собственная фоновая картинка.' },
   ballColor: { kind: 'color', mode: 'live', group: color, label: 'Цвет шарика', initial: '#fff5ff', hint: 'Цвет шарика и его светящегося шлейфа.' },
   trail: { ...number(color, 'Длина следа', 18, 0, 42, 1, undefined, [6, 34], true, 'Сколько предыдущих шагов отображается в шлейфе.'), mode: 'live' },
@@ -46,6 +57,7 @@ export const schema = {
 } satisfies Schema;
 
 export type RingParameters = Parameters<typeof physicsSchema>;
+export const PASS_MARGIN = 1;
 
 export function contactRadius(p: Pick<RingParameters, 'radius' | 'thickness'>) {
   return p.radius + p.thickness / 2;
@@ -54,8 +66,8 @@ export function contactRadius(p: Pick<RingParameters, 'radius' | 'thickness'>) {
 export function validate(p: RingParameters) {
   if (p.outer <= p.inner) return 'Внешний радиус должен быть больше внутреннего.';
   const contact = contactRadius(p);
-  // A ball must fully clear one ring before reaching the next ring's solid face.
-  const minStep = 2 * contact + 1;
+  // The center of the ball must be able to reach each opening even when the next wall is solid.
+  const minStep = contact + PASS_MARGIN;
   if (p.count > 1 && p.outer - p.inner < (p.count - 1) * minStep) {
     return `Шарику тесно между кольцами: нужен шаг от ${minStep} ед. Уменьшите число колец, радиус шарика или толщину дуги либо разнесите кольца.`;
   }
