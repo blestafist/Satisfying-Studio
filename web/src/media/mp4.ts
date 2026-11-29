@@ -1,5 +1,6 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output } from 'mediabunny'
-import { MP4_PROFILE } from './profile.ts'
+import { MP4_CODECS, MP4_PROFILE } from './profile.ts'
+import type { Mp4Codec } from './profile.ts'
 
 export { MP4_PROFILE }
 
@@ -8,16 +9,17 @@ const MAX_BYTES = 16 * 1024 * 1024
 
 type ExportOptions = {
   draw: (context: CanvasRenderingContext2D, frame: number) => void
+  codec?: Mp4Codec
   duration?: number
   frameCount?: number
   signal: AbortSignal
   onProgress: (fraction: number) => void
 }
 
-export async function checkMp4Support(signal = new AbortController().signal): Promise<boolean> {
+export async function checkMp4Support(signal = new AbortController().signal, codec: Mp4Codec = 'avc'): Promise<boolean> {
   try {
     // Checking the config alone does not prove the browser can allocate an encoder.
-    await encode(1, (context) => context.fillRect(0, 0, 1, 1), signal, () => {})
+    await encode(codec, 1, (context) => context.fillRect(0, 0, 1, 1), signal, () => {})
     return true
   } catch {
     signal.throwIfAborted()
@@ -25,7 +27,7 @@ export async function checkMp4Support(signal = new AbortController().signal): Pr
   }
 }
 
-export async function exportMp4({ draw, duration, frameCount, signal, onProgress }: ExportOptions): Promise<Blob> {
+export async function exportMp4({ codec = 'avc', draw, duration, frameCount, signal, onProgress }: ExportOptions): Promise<Blob> {
   const minFrames = MP4_PROFILE.minDuration * MP4_PROFILE.fps
   const maxFrames = MP4_PROFILE.maxDuration * MP4_PROFILE.fps
   let frames: number
@@ -40,23 +42,25 @@ export async function exportMp4({ draw, duration, frameCount, signal, onProgress
     }
     frames = duration * MP4_PROFILE.fps
   }
-  const buffer = await encode(frames, draw, signal, onProgress)
+  const buffer = await encode(codec, frames, draw, signal, onProgress)
   signal.throwIfAborted()
   return new Blob([buffer], { type: MP4_PROFILE.mimeType })
 }
 
 async function encode(
+  codec: Mp4Codec,
   frameCount: number,
   draw: ExportOptions['draw'],
   signal: AbortSignal,
   onProgress: ExportOptions['onProgress'],
 ): Promise<ArrayBuffer> {
+  const { label, fullCodecString } = MP4_CODECS[codec]
   signal.throwIfAborted()
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
-    throw new Error('H.264 export requires WebCodecs in a secure browser context.')
+    throw new Error(`${label} export requires WebCodecs in a secure browser context.`)
   }
 
-  const { width, height, fps, codec, bitrate } = MP4_PROFILE
+  const { width, height, fps, bitrate } = MP4_PROFILE
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -68,8 +72,8 @@ async function encode(
   let encodedFrames = 0
   let encodedBytes = 0
   const source = new CanvasSource(canvas, {
-    codec: 'avc',
-    fullCodecString: codec,
+    codec,
+    fullCodecString,
     bitrate,
     latencyMode: 'quality',
     onEncodedPacket(packet) {
@@ -101,7 +105,7 @@ async function encode(
     signal.throwIfAborted()
     const buffer = target.buffer
     if (!buffer?.byteLength || encodedFrames !== frameCount) {
-      throw new Error('H.264 encoder did not produce every frame.')
+      throw new Error(`${label} encoder did not produce every frame.`)
     }
     if (buffer.byteLength > MAX_BYTES) throw new Error('MP4 exceeded the in-memory export limit.')
     onProgress(1)
