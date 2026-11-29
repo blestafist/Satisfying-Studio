@@ -11,7 +11,7 @@ import { MP4_PROFILE, measureAutoFrames } from '../media/profile.ts';
 
 const [preset] = presets;
 const base = defaults(preset.schema);
-const straight = { ...base, count: 1, phase: 0, spin: 0, spread: 0, gx: 0, gy: 0, vx: 400, vy: 0, bounce: 1 };
+const straight = { ...base, count: 1, phase: 0, spin: 0, spinProfile: 'uniform', spread: 0, gx: 0, gy: 0, vx: 400, vy: 0, bounce: 1 };
 
 test('fixed steps give the same world at 30, 60 and 120 FPS; reset discards hidden time', () => {
   const snapshots = [30, 60, 120].map((fps) => {
@@ -75,27 +75,30 @@ test('maximum-speed microsteps prevent tunneling at minimum thickness', () => {
   assert.equal(world.cleared, 0);
 });
 
-test('rejects overlapping ball collision envelopes and reserves one unit of clearance', () => {
-  assert.match(preset.validate({ ...base, count: 26 }), /Шарику тесно между кольцами/);
-  const cfg = { ...base, count: 3, inner: 116, outer: 160 };
-  assert.equal(preset.validate(cfg), null); // Step 22 = 2 × 8 + 5 + 1
-  assert.match(preset.validate({ ...cfg, inner: 117 }), /Шарику тесно между кольцами/);
-  assert.match(preset.validate({ ...cfg, radius: 9 }), /Шарику тесно между кольцами/);
-  assert.match(preset.validate({ ...cfg, thickness: 6 }), /Шарику тесно между кольцами/);
+test('accepts touching walls and reserves one unit past the opening for the ball center', () => {
+  const cfg = { ...base, count: 9, inner: 106, outer: 174 };
+  assert.equal(preset.validate(cfg), null); // Step 8.5 = 3 + 9 / 2 + 1
+  assert.match(preset.validate({ ...cfg, outer: 173 }), /Шарику тесно между кольцами/);
+  assert.match(preset.validate({ ...base, count: 32 }), /Шарику тесно между кольцами/);
+  assert.match(preset.validate({ ...base, radius: 4 }), /Шарику тесно между кольцами/);
 });
 
-test('clears the first ring before bouncing off a second ring with an opposite gap', () => {
-  const cfg = { ...straight, count: 12, outcome: 'remove', boost: 0 };
-  assert.equal(preset.validate(cfg), null);
-  const world = createWorld(cfg, 17);
-  const ball = world.balls[0];
-  ball.vy = 0;
-  world.rings[1].angle = Math.PI;
-  for (let i = 0; i < 60 && ball.vx > 0; i++) world.step();
-  assert.ok(ball.vx < 0, 'second ring still blocks the ball');
-  assert.equal(world.cleared, 1);
-  assert.ok(world.rings[0].removedAt !== null);
-  assert.equal(world.rings[1].cleared, false);
+test('clears an open ring and bounces off the next solid wall in tight and spaced layouts', () => {
+  const cfg = { ...straight, count: 5, inner: 124, boost: 0 };
+  for (const outer of [160, 302]) {
+    const params = { ...cfg, outer };
+    assert.equal(preset.validate(params), null);
+    const world = createWorld(params, 17);
+    const ball = world.balls[0];
+    Object.assign(ball, { vx: params.cap, vy: 0 });
+    world.rings[1].angle = Math.PI;
+    for (let i = 0; i < 60 && ball.vx > 0; i++) world.step();
+    assert.ok(ball.vx < 0, 'second ring still blocks the ball');
+    assert.equal(world.cleared, 1);
+    assert.ok(world.rings[0].removedAt !== null);
+    assert.equal(world.rings[1].cleared, false);
+    assert.deepEqual(world.drainEvents(), [{ kind: 'ring-pass', cleared: 1, total: params.count }]);
+  }
 });
 
 test('reverses remaining ring speeds on odd passes and restores them on even passes', () => {
@@ -124,11 +127,11 @@ test('interpolates ring speeds smoothly from inner to outer via spinDelta', () =
   assert.equal(Math.round(single.rings[0].speed * 180 / Math.PI), -60);
 
   for (const sign of [1, -1]) {
-    const innerFast = createWorld({ ...straight, count: 4, spin: 80 * sign, spinProfile: 'innerFast', spread: 5 }, 17);
+    const innerFast = createWorld({ ...straight, count: 4, spin: 80 * sign, spinProfile: 'innerFast', spinRatio: 8, spread: 5 }, 17);
     assert.deepEqual(innerFast.rings.map((ring) => Math.round(Math.abs(ring.speed * 180 / Math.PI))), [80, 40, 20, 10]);
     assert.ok(innerFast.rings.every((ring) => Math.sign(ring.speed) === sign));
 
-    const outerFast = createWorld({ ...straight, count: 4, spin: 80 * sign, spinProfile: 'outerFast', spread: 5 }, 17);
+    const outerFast = createWorld({ ...straight, count: 4, spin: 80 * sign, spinProfile: 'outerFast', spinRatio: 8, spread: 5 }, 17);
     assert.deepEqual(outerFast.rings.map((ring) => Math.round(Math.abs(ring.speed * 180 / Math.PI))), [10, 20, 40, 80]);
     assert.ok(outerFast.rings.every((ring) => Math.sign(ring.speed) === sign));
   }
@@ -139,6 +142,7 @@ test('interpolates ring speeds smoothly from inner to outer via spinDelta', () =
 
 test('default scene reveals several rings without clearing the whole spiral immediately', () => {
   assert.equal(preset.validate(base), null);
+  assert.ok((base.outer - base.inner) / (base.count - 1) <= base.thickness);
   for (const seed of [42017, 1, 2, 123, 4294967295]) {
     const world = createWorld(base, seed);
     for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) world.step();
@@ -221,7 +225,7 @@ test('dynamic field visibility hides inactive controls across presets', () => {
   // ring-escape and neon-rings share physics rules
   for (const id of ['ring-escape', 'neon-rings']) {
     const p = byId(id);
-    const d = defaults(p.schema);
+    const d = { ...defaults(p.schema), spinProfile: 'uniform' };
     assert.equal(isShown(p, d, 'spinRatio'), false);
     assert.equal(isShown(p, d, 'spread'), true);
     assert.equal(isShown(p, { ...d, spinProfile: 'innerFast' }, 'spinRatio'), true);

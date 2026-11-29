@@ -21,11 +21,11 @@ test('edits a paused ring scene and preserves a locked field', async ({ page }) 
   await count.fill('0');
   await count.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Количество колец');
-  await expect(count).toHaveValue('12');
-  await count.fill('26');
+  await expect(count).toHaveValue('30');
+  await count.fill('32');
   await count.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Шарику тесно между кольцами');
-  await expect(count).toHaveValue('12');
+  await expect(count).toHaveValue('30');
   await count.fill('10');
   await count.press('Enter');
   await expect(page.getByRole('alert')).toHaveCount(0);

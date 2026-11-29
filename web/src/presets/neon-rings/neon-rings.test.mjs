@@ -30,15 +30,18 @@ function recordedBallPositions(run, visual) {
 }
 
 test('Neon Rings shares the physics schema, trajectory and finish with Ring Escape', () => {
-  for (const key of Object.keys(physicsSchema)) assert.equal(neon.schema[key], ring.schema[key]);
+  for (const key of Object.keys(physicsSchema)) {
+    assert.deepEqual(ring.schema[key], { ...neon.schema[key], initial: ring.schema[key].initial });
+  }
+  const ringParams = { ...defaults(ring.schema), ...defaults(physicsSchema) };
   for (const seed of [1, 123, 42017]) {
-    const a = ring.create(defaults(ring.schema), seed);
+    const a = ring.create(ringParams, seed);
     const b = neon.create(base, seed);
     const changed = { ...base, glow: 100, bloom: 100, glowLayers: 5, chroma: 4, hueSpeed: -90, ballLight: 100 };
     assert.equal(neon.validate(changed), null);
     for (let i = 0; i < 30 * TICKS_PER_SECOND; i++) {
       if (i % 17 === 0 || a.finished) {
-        const positions = recordedBallPositions(a, defaults(ring.schema));
+        const positions = recordedBallPositions(a, ringParams);
         assert.equal(positions.length, 1);
         assert.deepEqual(recordedBallPositions(b, changed), positions);
       }
