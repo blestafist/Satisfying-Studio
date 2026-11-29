@@ -153,6 +153,7 @@
 .export-dialog h2 { font-size: 1.875rem; font-weight: 720; letter-spacing: -.035em; }
 .export-format, .export-mode { margin-block: 1rem; }
 .export-format .button, .export-mode .button { flex: 1; }
+.export-format .button { padding-inline: .55rem; }
 .export-copy, .export-duration, .export-progress { margin-block: .65rem; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
 .export-duration { display: flex; align-items: center; gap: .75rem; }
 .export-duration input { width: 5rem; }

@@ -3,11 +3,16 @@ import type { Parameters, Preset } from '../simulation/preset.ts';
 
 export const AUTO_TAIL_SECONDS = 0.5;
 
+export const MP4_CODECS = {
+  avc: { label: 'H.264', fullCodecString: 'avc1.42C01F' }, // Constrained Baseline, level 3.1
+  hevc: { label: 'H.265', fullCodecString: 'hvc1.1.6.L93.B0' }, // Main, level 3.1
+} as const;
+export type Mp4Codec = keyof typeof MP4_CODECS;
+
 export const MP4_PROFILE = {
   width: 720,
   height: 1280,
   fps: 30,
-  codec: 'avc1.42C01F', // H.264 Constrained Baseline, level 3.1
   bitrate: 4_000_000,
   minDuration: 1,
   maxDuration: 15,

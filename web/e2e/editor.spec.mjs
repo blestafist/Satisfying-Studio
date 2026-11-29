@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { MP4_CODECS, MP4_PROFILE } from '../src/media/profile.ts';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -145,6 +146,56 @@ test('discloses missing H.264 without offering a mislabeled download', async ({ 
   await expect(dialog.getByRole('link')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'PNG', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Сформировать PNG' })).toBeEnabled();
+});
+
+test('reports an unavailable H.265 encoder independently of H.264', async ({ page }) => {
+  await page.addInitScript(() => {
+    const check = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+    VideoEncoder.isConfigSupported = (config) => config.codec.startsWith('hvc1.')
+      ? Promise.resolve({ config, supported: false })
+      : check(config);
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const hevc = dialog.getByRole('button', { name: 'MP4 · H.265' });
+  const avc = dialog.getByRole('button', { name: 'MP4 · H.264' });
+  const submit = dialog.getByRole('button', { name: 'Сформировать MP4' });
+  await expect(avc).toHaveAttribute('aria-pressed', 'true');
+  await hevc.click();
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText('недоступен H.265');
+  await expect(submit).toBeDisabled();
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+  await avc.click();
+  await expect(submit).toBeEnabled();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
+test('downloads a real H.265 MP4 when the browser supports HEVC encoding', async ({ page }) => {
+  await page.goto('/');
+  const { width, height, fps, bitrate } = MP4_PROFILE;
+  const supported = await page.evaluate(async (config) => {
+    if (typeof VideoEncoder === 'undefined') return false;
+    return (await VideoEncoder.isConfigSupported(config)).supported;
+  }, { codec: MP4_CODECS.hevc.fullCodecString, width, height, framerate: fps, bitrate, latencyMode: 'quality' });
+  test.skip(!supported, 'WebCodecs HEVC encoder unavailable');
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'MP4 · H.265' }).click();
+  await dialog.getByRole('textbox', { name: 'Длительность, с' }).fill('1');
+  await dialog.getByRole('button', { name: 'Сформировать MP4' }).click();
+  const downloaded = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Скачать MP4' }).click();
+  const mp4 = await downloaded;
+  expect(mp4.suggestedFilename()).toBe('ring-escape-42017-h265.mp4');
+  const { streams, format } = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-count_frames', '-show_format', '-show_streams', '-of', 'json', await mp4.path(),
+  ], { encoding: 'utf8' }));
+  expect(format.format_name.split(',')).toContain('mp4');
+  expect(streams).toHaveLength(1);
+  expect(streams[0]).toMatchObject({ codec_name: 'hevc', codec_tag_string: 'hvc1', width, height, avg_frame_rate: `${fps}/1`, nb_read_frames: `${fps}` });
+  expect(Number(format.duration)).toBe(1);
 });
 
 test('exports Neon Rings with lighting at the verified H.264 profile', async ({ page }) => {

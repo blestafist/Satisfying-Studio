@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BackgroundImage } from '../media/background';
-import { AUTO_TAIL_SECONDS, MP4_PROFILE, measureAutoFrames } from '../media/profile';
+import { AUTO_TAIL_SECONDS, MP4_CODECS, MP4_PROFILE, measureAutoFrames } from '../media/profile';
+import type { Mp4Codec } from '../media/profile';
 import { TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Preset, Run } from '../simulation/preset';
 import { drawFrame } from './Preview';
 import { Icon } from '../ui/Icon';
 import { uiText, useLang } from '../ui/i18n';
 
-type Format = 'mp4' | 'png';
+type Format = Mp4Codec | 'png';
 type DurationMode = 'fixed' | 'auto';
 type Job = { label: string; progress?: number };
 
@@ -21,7 +22,7 @@ function Download({ file, filename, label }: { file: Blob; filename: string; lab
   return url ? <a className="button filled" href={url} download={filename}><Icon name="download" /> {label}</a> : null;
 }
 
-const formats = { mp4: 'MP4 · H.264', png: 'PNG' } as const;
+const formats = { avc: `MP4 · ${MP4_CODECS.avc.label}`, hevc: `MP4 · ${MP4_CODECS.hevc.label}`, png: 'PNG' } as const;
 
 async function exportPng(run: Run, params: Parameters, background?: BackgroundImage | null) {
   const canvas = document.createElement('canvas');
@@ -42,7 +43,7 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
   const t = uiText[useLang()];
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
-  const [format, setFormat] = useState<Format>('mp4');
+  const [format, setFormat] = useState<Format>('avc');
   const [mode, setDurationMode] = useState<DurationMode>('fixed');
   const endless = preset.endless?.(params) ?? false;
   const durationMode: DurationMode = endless ? 'fixed' : mode;
@@ -51,7 +52,11 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
   const [file, setFile] = useState<Blob | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
-  const [unsupported, setUnsupported] = useState(false);
+  const [unavailable, setUnavailable] = useState<Partial<Record<Mp4Codec, boolean>>>({});
+  const isVideo = format !== 'png';
+  const unsupported = isVideo && unavailable[format];
+  const extension = isVideo ? 'mp4' : 'png';
+  const fileSuffix = format === 'hevc' ? '-h265.mp4' : `.${extension}`;
   const { width, height, fps, minDuration, maxDuration } = MP4_PROFILE;
 
   useLayoutEffect(() => {
@@ -75,14 +80,14 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
     if (active.current) return;
     clearFeedback();
     const seconds = Number(duration);
-    if (format === 'mp4' && durationMode === 'fixed' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
+    if (isVideo && durationMode === 'fixed' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
       setError(true); setMessage(t.durationError(minDuration, maxDuration)); return;
     }
 
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
-    const progress = format === 'mp4' ? t.checkingEncoder : t.preparingSnapshot;
+    const progress = isVideo ? t.checkingEncoder(MP4_CODECS[format].label) : t.preparingSnapshot;
     setJob({ label: progress });
     try {
       if (format === 'png') {
@@ -93,10 +98,8 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
       } else {
         const { checkMp4Support, exportMp4 } = await import('../media/mp4');
         signal.throwIfAborted();
-        if (!await checkMp4Support(signal)) {
-          setUnsupported(true);
-          setError(true);
-          setMessage(t.unsupportedMp4Detail);
+        if (!await checkMp4Support(signal, format)) {
+          setUnavailable((previous) => ({ ...previous, [format]: true }));
           return;
         }
         const snapshot = { ...params };
@@ -105,6 +108,7 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
         const scene = preset.create(snapshot, seed);
         let shownPercent = -1;
         const mp4 = await exportMp4({
+          codec: format,
           duration: auto ? undefined : seconds,
           frameCount: auto?.frames,
           signal,
@@ -147,9 +151,9 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
       {(Object.keys(formats) as Format[]).map((id) => <button key={id} type="button" className="button tonal" aria-pressed={format === id} disabled={!!job}
         onClick={() => { if (id !== format) { setFormat(id); clearFeedback(); } }}>{format === id && <Icon name="check" />}{formats[id]}</button>)}
     </div>
-    <p className="export-copy"><strong>{width} × {height} · 9:16</strong>{format === 'mp4' && ` · ${fps} FPS · ${t.noAudio}`}</p>
-    <p className="export-copy">{format === 'mp4' ? t.mp4Copy : t.pngCopy}</p>
-    {format === 'mp4' && <>
+    <p className="export-copy"><strong>{width} × {height} · 9:16</strong>{isVideo && ` · ${fps} FPS · ${t.noAudio}`}</p>
+    <p className="export-copy">{isVideo ? t.mp4Copy : t.pngCopy}</p>
+    {isVideo && <>
       <div className="export-mode connected" role="group" aria-label={t.durationModeAria}>
         <button type="button" className="button tonal" aria-pressed={durationMode === 'fixed'} disabled={!!job}
           onClick={() => { if (durationMode !== 'fixed') { setDurationMode('fixed'); clearFeedback(); } }}>
@@ -171,12 +175,12 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
         {job.progress !== undefined && <div className="progress-wave" aria-hidden="true"><span style={{ width: `${job.progress}%` }} /></div>}
       </div>
     </div>}
-    {unsupported && format === 'mp4' && !message && <p className="notice error" role="alert">{t.unsupportedMp4}</p>}
+    {unsupported && !message && <p className="notice error" role="alert">{t.unsupportedMp4(MP4_CODECS[format].label)}</p>}
     {message && <p className={`notice ${error ? 'error' : 'result'}`} role={error ? 'alert' : 'status'}>{message}</p>}
     <footer className="export-actions">
       <button type="button" className="button subtle" onClick={dismiss}>{job ? t.cancel : t.close}</button>
-      {file ? <Download file={file} filename={`${preset.id}-${seed}.${format}`} label={t.downloadBtn(format.toUpperCase())} />
-        : <button type="button" className="button filled" disabled={!!job || unsupported && format === 'mp4'} onClick={start}>{t.generateBtn(format.toUpperCase())}</button>}
+      {file ? <Download file={file} filename={`${preset.id}-${seed}${fileSuffix}`} label={t.downloadBtn(extension.toUpperCase())} />
+        : <button type="button" className="button filled" disabled={!!job || unsupported} onClick={start}>{t.generateBtn(extension.toUpperCase())}</button>}
     </footer>
   </dialog>;
 }
