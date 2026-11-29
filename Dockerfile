@@ -6,6 +6,8 @@ COPY web/ ./
 RUN npm run typecheck && npm test && npm run build
 
 FROM golang:1.26.11-bookworm AS server
+ARG GOAMD64=v1
+ENV GOAMD64=${GOAMD64}
 WORKDIR /src/server
 COPY server/ ./
 RUN go test ./... && go vet ./... && CGO_ENABLED=0 go build -trimpath -o /out/studio ./cmd/studio
