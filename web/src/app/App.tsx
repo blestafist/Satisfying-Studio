@@ -30,7 +30,9 @@ export function App() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(presets.map((item) => [item.id, {
     params: defaults(item.schema), seed: DEFAULT_SEED, locked: new Set<string>(),
   }])));
-  const { params, seed, locked } = drafts[preset.id]!;
+  const { params, seed, locked } = drafts[preset.id] ?? {
+    params: defaults(preset.schema), seed: DEFAULT_SEED, locked: new Set<string>(),
+  };
   const [run, setRun] = useState(() => preset.create(params, seed));
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [error, setError] = useState('');
@@ -80,7 +82,10 @@ export function App() {
   function choose(id: string) {
     const next = presets.find((item) => item.id === id);
     if (!next || next === preset) return;
-    const draft = drafts[id]!;
+    const draft = drafts[id] ?? {
+      params: defaults(next.schema), seed: DEFAULT_SEED, locked: new Set<string>(),
+    };
+    if (!drafts[id]) setDrafts((previous) => ({ ...previous, [id]: draft }));
     setRun(next.create(draft.params, draft.seed));
     setPreset(next);
     setError('');
