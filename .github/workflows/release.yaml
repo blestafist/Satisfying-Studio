@@ -1,0 +1,286 @@
+name: Release Docker & Draft
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия релиза (например, v0.1.0 или v1.0.0-rc.1)'
+        required: true
+        type: string
+      publish_image:
+        description: 'Опубликовать Docker-образ в GitHub Container Registry (ghcr.io)'
+        required: false
+        default: true
+        type: boolean
+      push_latest:
+        description: 'Обновить тег :latest (только для стабильной версии без суффикса)'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH_IMAGE: ${{ inputs.publish_image }}
+          INPUT_PUSH_LATEST: ${{ inputs.push_latest }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
+            PUBLISH_IMAGE="$INPUT_PUBLISH_IMAGE"
+            PUSH_LATEST="$INPUT_PUSH_LATEST"
+          else
+            VERSION="$REF_NAME"
+            PUBLISH_IMAGE="true"
+            PUSH_LATEST="true"
+          fi
+
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Некорректный формат версии '$VERSION'. Ожидается SemVer вида v0.1.0 или v1.0.0-rc.1."
+            exit 1
+          fi
+
+          EXISTING_JSON=$(gh api --paginate "repos/${REPO}/releases" \
+            | jq -s -c --arg tag "$VERSION" 'flatten | first(.[] | select(.tag_name == $tag) | {id, draft, html_url}) // empty')
+
+          ALREADY_PUBLISHED="false"
+          EXISTING_DRAFT_ID=""
+          if [ -n "$EXISTING_JSON" ]; then
+            IS_DRAFT=$(jq -r '.draft' <<< "$EXISTING_JSON")
+            EXISTING_URL=$(jq -r '.html_url' <<< "$EXISTING_JSON")
+            if [ "$IS_DRAFT" = "false" ]; then
+              ALREADY_PUBLISHED="true"
+              {
+                echo "### Релиз \`$VERSION\` уже опубликован"
+                echo ""
+                echo "Опубликованный релиз уже существует: $EXISTING_URL. Повторная сборка и создание черновика пропущены."
+              } >> "$GITHUB_STEP_SUMMARY"
+            else
+              EXISTING_DRAFT_ID=$(jq -r '.id' <<< "$EXISTING_JSON")
+            fi
+          fi
+
+          IS_PRERELEASE="false"
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          TAG_LATEST="false"
+          if [ "$IS_PRERELEASE" = "false" ] && [ "$PUSH_LATEST" = "true" ]; then
+            TAG_LATEST="true"
+          fi
+
+          IMAGE_NAME="ghcr.io/${REPO,,}"
+          SHORT_SHA="${SHA:0:7}"
+          ARCHIVE_NAME="satisfying-studio-${VERSION}-linux-amd64.tar.gz"
+
+          {
+            echo "version=$VERSION"
+            echo "already_published=$ALREADY_PUBLISHED"
+            echo "existing_draft_id=$EXISTING_DRAFT_ID"
+            echo "is_prerelease=$IS_PRERELEASE"
+            echo "publish_image=$PUBLISH_IMAGE"
+            echo "tag_latest=$TAG_LATEST"
+            echo "image_name=$IMAGE_NAME"
+            echo "short_sha=$SHORT_SHA"
+            echo "archive_name=$ARCHIVE_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build Docker image
+        if: steps.meta.outputs.already_published != 'true'
+        env:
+          IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          TAG_LATEST: ${{ steps.meta.outputs.tag_latest }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          TAGS=(-t "${IMAGE_NAME}:${VERSION}" -t "${IMAGE_NAME}:sha-${SHORT_SHA}")
+          if [ "$TAG_LATEST" = "true" ]; then
+            TAGS+=(-t "${IMAGE_NAME}:latest")
+          fi
+
+          docker build \
+            --platform linux/amd64 \
+            --build-arg GOAMD64=v1 \
+            --label "org.opencontainers.image.title=Satisfying Studio" \
+            --label "org.opencontainers.image.source=${REPO_URL}" \
+            --label "org.opencontainers.image.revision=${SHA}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            --label "org.opencontainers.image.created=${CREATED}" \
+            "${TAGS[@]}" \
+            .
+
+      - name: Smoke-test built container
+        if: steps.meta.outputs.already_published != 'true'
+        env:
+          IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker run -d --name studio-release-smoke --read-only -p 127.0.0.1:8080:8080 "${IMAGE_NAME}:${VERSION}"
+
+          base="http://127.0.0.1:8080"
+          test "$(curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz")" = "ok"
+          html=$(curl -fsS "$base/")
+          grep -F '<title>Satisfying Studio</title>' <<< "$html"
+          script=$(grep -oE '/assets/[^" ]+\.js' <<< "$html" | head -n 1)
+          test -n "$script"
+          curl -fsSI "$base$script" | grep -i '^content-type: text/javascript'
+
+      - name: Show smoke container logs on failure
+        if: failure() && steps.meta.outputs.already_published != 'true'
+        run: docker logs studio-release-smoke || true
+
+      - name: Stop smoke container
+        if: always() && steps.meta.outputs.already_published != 'true'
+        run: docker rm -f studio-release-smoke || true
+
+      - name: Push Docker image to GHCR
+        id: push
+        if: steps.meta.outputs.already_published != 'true' && steps.meta.outputs.publish_image == 'true'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          TAG_LATEST: ${{ steps.meta.outputs.tag_latest }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+          docker push "${IMAGE_NAME}:${VERSION}"
+          docker push "${IMAGE_NAME}:sha-${SHORT_SHA}"
+          if [ "$TAG_LATEST" = "true" ]; then
+            docker push "${IMAGE_NAME}:latest"
+          fi
+
+          IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_NAME}:${VERSION}" || true)
+          echo "image_digest=${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Export Docker archive and checksums
+        if: steps.meta.outputs.already_published != 'true'
+        env:
+          IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCHIVE_NAME: ${{ steps.meta.outputs.archive_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          docker save "${IMAGE_NAME}:${VERSION}" | gzip -9 > "dist-release/${ARCHIVE_NAME}"
+          (cd dist-release && sha256sum "${ARCHIVE_NAME}" > SHA256SUMS.txt)
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          EXISTING_DRAFT_ID: ${{ steps.meta.outputs.existing_draft_id }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          PUBLISH_IMAGE: ${{ steps.meta.outputs.publish_image }}
+          IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.image_digest }}
+          ARCHIVE_NAME: ${{ steps.meta.outputs.archive_name }}
+        if: steps.meta.outputs.already_published != 'true'
+        run: |
+          set -euo pipefail
+
+          GENERATED_NOTES=$(gh api "repos/${REPO}/releases/generate-notes" \
+            -f tag_name="$VERSION" \
+            -f target_commitish="$SHA" \
+            -q '.body' 2>/dev/null || true)
+
+          NOTES_FILE="dist-release/RELEASE_NOTES.md"
+          {
+            echo "## Docker-образ"
+            echo ""
+            if [ "$PUBLISH_IMAGE" = "true" ]; then
+              echo "\`\`\`sh"
+              echo "docker pull ${IMAGE_NAME}:${VERSION}"
+              echo "docker run --rm --read-only -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
+              echo "\`\`\`"
+              echo ""
+              if [ -n "$IMAGE_DIGEST" ]; then
+                echo "- **Digest:** \`${IMAGE_DIGEST}\`"
+              fi
+            else
+              echo "_Публикация в GHCR была отключена при запуске; образ приложен только архивом._"
+              echo ""
+            fi
+            echo "- **Архив для офлайн-загрузки (\`linux/amd64\`):** \`${ARCHIVE_NAME}\`"
+            echo ""
+            echo "\`\`\`sh"
+            echo "sha256sum -c SHA256SUMS.txt"
+            echo "docker load -i ${ARCHIVE_NAME}"
+            echo "docker run --rm --read-only -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
+            echo "\`\`\`"
+            if [ -n "$GENERATED_NOTES" ]; then
+              echo ""
+              echo "---"
+              echo ""
+              echo "$GENERATED_NOTES"
+            fi
+          } > "$NOTES_FILE"
+
+          if [ -n "$EXISTING_DRAFT_ID" ]; then
+            gh api -X DELETE "repos/${REPO}/releases/${EXISTING_DRAFT_ID}"
+          fi
+
+          PRERELEASE_FLAG=()
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG+=(--prerelease)
+          fi
+
+          RELEASE_URL=$(gh release create "$VERSION" \
+            --draft \
+            --target "$SHA" \
+            --title "Satisfying Studio ${VERSION}" \
+            --notes-file "$NOTES_FILE" \
+            "${PRERELEASE_FLAG[@]}" \
+            "dist-release/${ARCHIVE_NAME}#Docker image (linux/amd64, tar.gz)" \
+            "dist-release/SHA256SUMS.txt#SHA256 checksums")
+
+          {
+            echo "### Черновик релиза \`$VERSION\` готов"
+            echo ""
+            echo "- **Release:** $RELEASE_URL"
+            if [ "$PUBLISH_IMAGE" = "true" ]; then
+              echo "- **Image:** \`${IMAGE_NAME}:${VERSION}\`"
+            fi
+            echo "- **Archive:** \`${ARCHIVE_NAME}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
