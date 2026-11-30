@@ -47,6 +47,8 @@ const groupEn: Record<string, string> = {
   'Запуск шарика': 'Ball Launcher',
   'Шарики внутри': 'Inner Balls',
   'Цвет и эффекты': 'Color & Effects',
+  'Клешни': 'Claws',
+  'Арена и шарики': 'Arena & Balls',
 };
 
 const labelEn: Record<string, string> = {
@@ -168,6 +170,17 @@ const labelEn: Record<string, string> = {
   spiralColor: 'Spiral color',
   nodeColor: 'Inner ball color',
   diamondSpeed: 'Crystal rotation',
+  // Claw Multiplier
+  multiplier: 'Ball multiplier',
+  clawLength: 'Claw length',
+  armThickness: 'Arm thickness',
+  openAngle: 'Claw opening',
+  spinSpeed: 'Rotation speed',
+  phaseOffset: 'Left/right stagger',
+  releaseBoost: 'Ejection impulse',
+  onLimit: 'At ball budget',
+  ballBounce: 'Ball-to-ball bounce',
+  clawColor: 'Claw color',
   // Spiral Breaker shared drag override handled below
 };
 
@@ -224,6 +237,13 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
     spin: 'Arc rotation',
     balls: 'Initial ball count',
     speed: 'Initial speed',
+  },
+  'claw-multiplier': {
+    balls: 'Initial ball count',
+    speed: 'Initial speed',
+    bounce: 'Wall & claw bounce',
+    colorMode: 'Color after snap',
+    sparks: 'Snap sparks',
   },
 };
 
@@ -414,6 +434,28 @@ const hintEn: Record<string, string> = {
   'Количество голубых частиц при столкновении с шариками внутри.': 'Number of light-blue sparks released on impact with inner balls.',
   'Длительность затухания искр.': 'Lifetime of impact sparks.',
   'Яркость неонового ореола спирали, кристалла и шариков.': 'Neon glow intensity on the spiral, crystal, and balls.',
+  'Во сколько раз умножается каждый шар при закрытии клешни.': 'How many balls each captured ball multiplies into when a claw closes.',
+  'Длина рычагов левой и правой механических клешней.': 'Arm length of the left and right mechanical claws.',
+  'Скорость непрерывного 360° вращения створок (верхние по часовой, нижние против).': 'Continuous 360° rotation speed (upper arms spin clockwise, lower arms counterclockwise).',
+  'Разнос по времени между левой и правой клешнями, чтобы они закрывались по очереди.': 'Phase stagger between left and right claws so they close one after another.',
+  'Толщина металлических рычагов клешней.': 'Thickness of the mechanical claw arms.',
+  'Толчок шариков к центру после умножения.': 'Inward push given to multiplied balls after capture.',
+  'Перекрашивать ли шары при каждом срабатывании клешни.': 'Whether captured balls cycle color on each claw capture.',
+  'Поведение клешней, когда достигнут бюджет шариков в арене.': 'Claw behavior once the arena reaches its ball budget.',
+  'Радиус круглой границы, внутри которой движутся шарики.': 'Radius of the circular arena enclosing the balls.',
+  'Сколько шариков появляется в арене на старте (без автоспавна).': 'Number of balls spawned at the start (no auto-spawn).',
+  'Максимальное число шариков в сцене.': 'Maximum number of balls allowed in the scene.',
+  'Размер каждого шарика.': 'Radius of each ball.',
+  'Скорость стартового разлёта шариков.': 'Initial launch speed of starting balls.',
+  'Доля сохраняемой скорости при отскоке от стен и клешней.': 'Elasticity when bouncing off arena walls and claw arms.',
+  'Упругость ударов об арену и клешни.': 'Elasticity when bouncing off arena walls and claw arms.',
+  'Доля сохраняемой скорости при столкновениях шариков друг с другом.': 'Elasticity of ball-to-ball collisions.',
+  'Ограничение скорости шариков для стабильной физики.': 'Maximum ball speed for stable physics.',
+  'Цветовая палитра шариков.': 'Color palette used for the balls.',
+  'Цвет внешней границы арены.': 'Color of the outer circular arena border.',
+  'Цвет шестерёнок и рычагов клешней.': 'Color of the mechanical gears and claw arms.',
+  'Количество искр вспышки при умножении.': 'Number of burst sparks emitted when a claw multiplies balls.',
+  'Мягкое свечение вспышек и шариков.': 'Soft glow on bursts and balls.',
 };
 
 const optionEn: Record<string, Record<string, string>> = {
@@ -446,7 +488,9 @@ const optionEn: Record<string, Record<string, string>> = {
     arcade: 'Arcade',
     pastel: 'Pastel',
     neon: 'Neon',
+    vivid: 'Vivid',
   },
+  onLimit: { recolor: 'Recolor only', stop: 'Stop multiplying' },
   blend: { add: 'Additive', normal: 'Normal' },
   spinMode: { sync: 'Synchronized', spread: 'Varied' },
   regen: { none: 'No regeneration', delay: 'After delay', gradual: 'Gradual' },
@@ -460,6 +504,8 @@ const optionEn: Record<string, Record<string, string>> = {
     angular: 'Angular gradient',
     checker: 'Checkerboard',
     noise: 'Noise',
+    cycle: 'Change color',
+    keep: 'Keep color',
   },
   reverse: { forward: 'Forward', reverse: 'Reverse' },
   trailStyle: { tube: '3D tube', ribbon: 'Solid ribbon', dots: 'Dots' },
@@ -515,6 +561,11 @@ const presetEn: Record<string, { name: string; description: string; statusLabel:
     name: 'Spiral Breaker',
     description: 'Balls launch into a glowing spiral with rising power, knocking inner physics balls loose toward the center crystal.',
     statusLabel: 'Balls left',
+  },
+  'claw-multiplier': {
+    name: 'Claw Multiplier',
+    description: 'Mechanical claws on the circle edges snap shut on balls, shifting colors and multiplying them.',
+    statusLabel: 'Balls / budget',
   },
 };
 

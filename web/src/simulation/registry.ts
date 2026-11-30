@@ -25,6 +25,9 @@ import { drawRainbowTube } from '../presets/rainbow-tube/render.ts';
 import { schema as spiralSchema, validate as validateSpiral } from '../presets/spiral-breaker/schema.ts';
 import { createWorld as createSpiral } from '../presets/spiral-breaker/physics.ts';
 import { drawSpiralBreaker } from '../presets/spiral-breaker/render.ts';
+import { schema as clawSchema, validate as validateClaws } from '../presets/claw-multiplier/schema.ts';
+import { createWorld as createClaws } from '../presets/claw-multiplier/physics.ts';
+import { drawClawMultiplier } from '../presets/claw-multiplier/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -173,6 +176,23 @@ export const presets = [definePreset(schema, {
       step: world.step,
       drainEvents: world.drainEvents,
       draw(ctx, visual, frameTick = world.tick, background) { drawSpiralBreaker(ctx, world, params, visual, frameTick, background); },
+    };
+  },
+}), definePreset(clawSchema, {
+  id: 'claw-multiplier', version: 1,
+  name: 'Клешни-множители',
+  description: 'Механические клешни по краям круга захватывают шары, перекрашивают и умножают их.',
+  statusLabel: 'Шариков / бюджет', passSound: true, validate: validateClaws,
+  endless: () => true,
+  create(params, seed) {
+    const world = createClaws(params, seed);
+    return {
+      get tick() { return world.tick; },
+      finished: false,
+      get status() { return [world.balls.length, params.maxBalls] as const; },
+      step: world.step,
+      drainEvents: world.drainEvents,
+      draw(ctx, visual, frameTick = world.tick, background) { drawClawMultiplier(ctx, world, params, visual, frameTick, background); },
     };
   },
 })] as const;
