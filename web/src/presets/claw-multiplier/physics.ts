@@ -18,6 +18,7 @@ export type Ball = {
   color: number;
   graceSide: number;
   graceUntil: number;
+  catchMask: number;
 };
 
 export type Claw = {
@@ -53,20 +54,23 @@ export type Segment = {
  * - Lower jaw (`jaw = +1`) rotates counterclockwise (`-omega` in canvas +y-down coordinates)
  * At `phase === 0`, both arms meet along `baseAngle` to form a closed diamond.
  */
-export function clawArmGeometry(claw: Claw, p: ClawMultiplierParameters, spinRad: number): readonly Segment[] {
+export function writeClawSegments(
+  claw: Claw,
+  p: ClawMultiplierParameters,
+  spinRad: number,
+  out: [Segment, Segment, Segment, Segment],
+) {
   const eU = p.clawLength * 0.52;
   const eV = p.clawLength * 0.48;
   const tU = p.clawLength;
   const tV = p.armThickness * 0.28;
-  const segs: Segment[] = [];
 
-  for (const jaw of [-1, 1] as const) {
-    // Upper jaw (-1): clockwise (+phase). Lower jaw (+1): counterclockwise (-phase).
+  for (let ji = 0; ji < 2; ji++) {
+    const jaw: -1 | 1 = ji === 0 ? -1 : 1;
     const omega = jaw === -1 ? spinRad : -spinRad;
     const armAngle = claw.baseAngle + (jaw === -1 ? claw.phase : -claw.phase);
     const c = Math.cos(armAngle);
     const s = Math.sin(armAngle);
-    // Outward elbow bend sign flips between left (0) and right (PI) so at closure both form a symmetric diamond.
     const bend = claw.side === -1 ? jaw : -jaw;
 
     const ex = claw.hx + eU * c - (bend * eV) * s;
@@ -74,11 +78,22 @@ export function clawArmGeometry(claw: Claw, p: ClawMultiplierParameters, spinRad
     const tx = claw.hx + tU * c - (bend * tV) * s;
     const ty = claw.hy + tU * s + (bend * tV) * c;
 
-    segs.push(
-      { ax: claw.hx, ay: claw.hy, bx: ex, by: ey, jaw, omega },
-      { ax: ex, ay: ey, bx: tx, by: ty, jaw, omega },
-    );
+    const idx = ji * 2;
+    const s0 = out[idx]!;
+    s0.ax = claw.hx; s0.ay = claw.hy; s0.bx = ex; s0.by = ey; s0.jaw = jaw; s0.omega = omega;
+    const s1 = out[idx + 1]!;
+    s1.ax = ex; s1.ay = ey; s1.bx = tx; s1.by = ty; s1.jaw = jaw; s1.omega = omega;
   }
+}
+
+export function clawArmGeometry(claw: Claw, p: ClawMultiplierParameters, spinRad: number): readonly Segment[] {
+  const segs: [Segment, Segment, Segment, Segment] = [
+    { ax: 0, ay: 0, bx: 0, by: 0, jaw: -1, omega: 0 },
+    { ax: 0, ay: 0, bx: 0, by: 0, jaw: -1, omega: 0 },
+    { ax: 0, ay: 0, bx: 0, by: 0, jaw: 1, omega: 0 },
+    { ax: 0, ay: 0, bx: 0, by: 0, jaw: 1, omega: 0 },
+  ];
+  writeClawSegments(claw, p, spinRad, segs);
   return segs;
 }
 
@@ -168,6 +183,7 @@ export function createWorld(p: ClawMultiplierParameters, seed: number) {
       color: i,
       graceSide: 0,
       graceUntil: -1,
+      catchMask: 0,
     };
   });
 
@@ -176,18 +192,29 @@ export function createWorld(p: ClawMultiplierParameters, seed: number) {
   const rimSpeed = Math.abs(spinRad) * p.clawLength;
   const contactWall = p.radius + p.armThickness / 2;
   const maxStepDist = Math.max(2, p.radius * 0.45);
-  const substeps = Math.max(2, Math.ceil(((p.cap + rimSpeed) * STEP) / maxStepDist));
+  const substeps = Math.min(6, Math.max(2, Math.ceil(((p.cap + rimSpeed) * STEP) / maxStepDist)));
   const dt = STEP / substeps;
 
-  // Reusable spatial hash grid for fast O(N) ball-to-ball collision detection.
+  // Reusable spatial hash grid and segment buffers for zero per-tick allocations.
   const cellSize = Math.max(8, p.radius * 2 + 1);
   const extent = p.arena + p.radius + 4;
   const gridDim = Math.ceil((extent * 2) / cellSize) + 2;
   const head = new Int32Array(gridDim * gridDim);
   const next = new Int32Array(p.maxBalls);
-
-  // Track balls touched by converging jaws just before closure (`phase` in last 35° before 0).
-  const closingCatch: [Set<Ball>, Set<Ball>] = [new Set(), new Set()];
+  const segBuffers: [[Segment, Segment, Segment, Segment], [Segment, Segment, Segment, Segment]] = [
+    [
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: -1, omega: 0 },
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: -1, omega: 0 },
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: 1, omega: 0 },
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: 1, omega: 0 },
+    ],
+    [
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: -1, omega: 0 },
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: -1, omega: 0 },
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: 1, omega: 0 },
+      { ax: 0, ay: 0, bx: 0, by: 0, jaw: 1, omega: 0 },
+    ],
+  ];
 
   const world = {
     claws,
@@ -229,18 +256,21 @@ export function createWorld(p: ClawMultiplierParameters, seed: number) {
     }
   }
 
-  function resolveSnap(claw: Claw, touched: Set<Ball>) {
+  function resolveSnap(claw: Claw, ci: number) {
     const inwardX = -claw.side;
+    const bit = 1 << ci;
+    const invBit = ~bit;
     const captured: Ball[] = [];
 
-    for (const b of balls) {
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i]!;
       const u = (b.x - claw.hx) * inwardX;
       const v = b.y;
-      if (insideClosedDiamond(u, v, p, b.r) || touched.has(b)) {
+      if (insideClosedDiamond(u, v, p, b.r) || (b.catchMask & bit) !== 0) {
         captured.push(b);
       }
+      b.catchMask &= invBit;
     }
-    touched.clear();
 
     if (captured.length === 0) return;
 
@@ -251,7 +281,8 @@ export function createWorld(p: ClawMultiplierParameters, seed: number) {
     const graceUntil = world.tick + CLOSE_GRACE_TICKS;
     let spawned = 0;
 
-    for (const b of captured) {
+    for (let i = 0; i < captured.length; i++) {
+      const b = captured[i]!;
       if (p.colorMode === 'cycle') b.color = nextColor;
       b.graceSide = claw.side;
       b.graceUntil = graceUntil;
@@ -281,6 +312,7 @@ export function createWorld(p: ClawMultiplierParameters, seed: number) {
           color: p.colorMode === 'cycle' ? nextColor : b.color,
           graceSide: claw.side,
           graceUntil,
+          catchMask: 0,
         };
         clampInsideArena(nb, false);
         clampSpeed(nb);
@@ -372,41 +404,46 @@ export function createWorld(p: ClawMultiplierParameters, seed: number) {
     const catchWindowStart = TAU - 85 * DEG;
 
     for (let s = 0; s < substeps; s++) {
-      const armSets: { claw: Claw; segs: readonly Segment[] }[] = [];
       for (let ci = 0; ci < 2; ci++) {
         const claw = claws[ci]!;
         const prev = claw.phase;
         const nextPhase = prev + spinRad * dt;
         const wrapped = nextPhase >= TAU;
         claw.phase = wrapped ? nextPhase - TAU : nextPhase;
-        armSets.push({ claw, segs: clawArmGeometry(claw, p, spinRad) });
+        writeClawSegments(claw, p, spinRad, segBuffers[ci]!);
         if (wrapped) {
-          resolveSnap(claw, closingCatch[ci]!);
+          resolveSnap(claw, ci);
         } else if (claw.phase < catchWindowStart && prev >= catchWindowStart) {
-          closingCatch[ci]!.clear();
+          const invBit = ~(1 << ci);
+          for (let i = 0; i < balls.length; i++) balls[i]!.catchMask &= invBit;
         }
       }
 
-      for (const b of balls) {
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i]!;
         b.vy += p.gravity * dt;
         clampSpeed(b);
         b.x += b.vx * dt;
         b.y += b.vy * dt;
       }
 
-      resolveBallCollisions(true);
-      if (balls.length > 24) resolveBallCollisions(false);
+      if (balls.length > 1) {
+        resolveBallCollisions(true);
+        if (s === substeps - 1 && balls.length > 48) resolveBallCollisions(false);
+      }
 
-      for (const b of balls) {
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i]!;
         for (let ci = 0; ci < 2; ci++) {
-          const { claw, segs } = armSets[ci]!;
+          const claw = claws[ci]!;
           if (b.graceSide === claw.side && world.tick < b.graceUntil) continue;
+          const segs = segBuffers[ci]!;
           let hit = false;
-          for (const seg of segs) {
-            if (collideSegment(b, seg, claw, contactWall, p.bounce, p.cap)) hit = true;
+          for (let si = 0; si < 4; si++) {
+            if (collideSegment(b, segs[si]!, claw, contactWall, p.bounce, p.cap)) hit = true;
           }
           if (hit && claw.phase >= catchWindowStart) {
-            closingCatch[ci]!.add(b);
+            b.catchMask |= 1 << ci;
           }
         }
         clampInsideArena(b, true);
