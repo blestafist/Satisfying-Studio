@@ -28,6 +28,9 @@ import { drawSpiralBreaker } from '../presets/spiral-breaker/render.ts';
 import { schema as clawSchema, validate as validateClaws } from '../presets/claw-multiplier/schema.ts';
 import { createWorld as createClaws } from '../presets/claw-multiplier/physics.ts';
 import { drawClawMultiplier } from '../presets/claw-multiplier/render.ts';
+import { schema as chainSchema, validate as validateChain } from '../presets/chain-spawner/schema.ts';
+import { createWorld as createChain } from '../presets/chain-spawner/physics.ts';
+import { drawChainSpawner } from '../presets/chain-spawner/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
@@ -193,6 +196,24 @@ export const presets = [definePreset(schema, {
       step: world.step,
       drainEvents: world.drainEvents,
       draw(ctx, visual, frameTick = world.tick, background) { drawClawMultiplier(ctx, world, params, visual, frameTick, background); },
+    };
+  },
+}), definePreset(chainSchema, {
+  id: 'chain-spawner', version: 1,
+  name: 'Цепной спавн',
+  description: 'Большой белый шар сбивает мелкие цветные шары, порождая по два новых в центре; вышедшие за круг пропадают.',
+  statusLabel: 'Шариков / лимит', passSound: true, validate: validateChain,
+  endless: (params) => params.outsideMode === 'clamp',
+  create(params, seed) {
+    const world = createChain(params, seed);
+    return {
+      get tick() { return world.tick; },
+      get finished() { return world.finished; },
+      get status() { return [world.count, params.maxDots] as const; },
+      get resultLabel() { return world.finished ? `Мелкие шары закончились. Пик — ${world.peak}.` : undefined; },
+      step: world.step,
+      drainEvents: world.drainEvents,
+      draw(ctx, visual, frameTick = world.tick, background) { drawChainSpawner(ctx, world, params, visual, frameTick, background); },
     };
   },
 })] as const;

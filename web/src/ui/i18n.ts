@@ -18,6 +18,7 @@ const unitEn: Record<string, string> = {
   'тиков': 'ticks',
   '%': '%',
   '×': '×',
+  'шт.': 'pcs',
 };
 
 const groupEn: Record<string, string> = {
@@ -49,6 +50,9 @@ const groupEn: Record<string, string> = {
   'Цвет и эффекты': 'Color & Effects',
   'Клешни': 'Claws',
   'Арена и шарики': 'Arena & Balls',
+  'Спавн в центре': 'Center Spawner',
+  'Белый шар и арена': 'White Ball & Arena',
+  'Цвет и вид': 'Color & Style',
 };
 
 const labelEn: Record<string, string> = {
@@ -181,6 +185,21 @@ const labelEn: Record<string, string> = {
   onLimit: 'At ball budget',
   ballBounce: 'Ball-to-ball bounce',
   clawColor: 'Claw color',
+  // Chain Spawner
+  spawnPerHit: 'Spawn per hit',
+  initialDots: 'Initial colored balls',
+  maxDots: 'Max colored balls',
+  dotRadius: 'Colored ball radius',
+  dotSpeed: 'Colored ball speed',
+  spawnRadius: 'Center ring radius',
+  outsideMode: 'Outside circle',
+  hunterRadius: 'White ball radius',
+  hunterSpeed: 'White ball speed',
+  hunterBounce: 'Wall elasticity',
+  hunterAngle: 'Initial ball angle',
+  showCounter: 'Top counter',
+  hunterColor: 'White ball color',
+  centerRingAlpha: 'Center ring opacity',
   // Spiral Breaker shared drag override handled below
 };
 
@@ -244,6 +263,11 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
     bounce: 'Wall & claw bounce',
     colorMode: 'Color after snap',
     sparks: 'Snap sparks',
+  },
+  'chain-spawner': {
+    arena: 'Circle radius',
+    gravity: 'Gravity',
+    arenaColor: 'Circle color',
   },
 };
 
@@ -456,6 +480,24 @@ const hintEn: Record<string, string> = {
   'Цвет шестерёнок и рычагов клешней.': 'Color of the mechanical gears and claw arms.',
   'Количество искр вспышки при умножении.': 'Number of burst sparks emitted when a claw multiplies balls.',
   'Мягкое свечение вспышек и шариков.': 'Soft glow on bursts and balls.',
+  'Сколько мелких шаров спавнится в прозрачном круге, когда белый шар убирает один.': 'How many small colored balls spawn in the center circle when the white ball removes one.',
+  'Сколько цветных шариков вылетает из центра на старте.': 'Number of small colored balls launched from the center at start.',
+  'Потолок числа мелких цветных шаров в сцене.': 'Maximum number of small colored balls allowed in the scene.',
+  'Размер мелких цветных шариков.': 'Radius of the small colored balls.',
+  'Небольшая скорость, с которой шарики вылетают из центра по прямому вектору.': 'Slow speed at which small balls travel outward along a straight vector.',
+  'Размер прозрачного круга в центре, где спавнятся мелкие шарики.': 'Radius of the translucent center spawn circle.',
+  'Убирать мелкие шары, вышедшие за границу круга без удара белого шара, или удерживать в квадрате.': 'Remove small balls when they exit the circle untouched, or trap them inside a square.',
+  'Радиус внешнего белого круга.': 'Radius of the outer white circle.',
+  'Размер большого белого шара, который убирает мелкие шары.': 'Radius of the large white ball that clears small balls.',
+  'Скорость движения большого белого шара.': 'Speed of the large white ball.',
+  'Доля сохраняемой скорости белого шара при отскоке от границы.': 'Elasticity of the white ball bouncing off the boundary.',
+  'По умолчанию 0 — шары летят по прямой без гравитации.': 'Default 0 — balls move linearly without gravity.',
+  'Направление старта большого белого шара.': 'Launch angle of the large white ball.',
+  'Набор цветов мелких шариков.': 'Color palette for the small balls.',
+  'Надпись «Number of balls : N» над белым кругом.': 'Displays “Number of balls : N” above the white circle.',
+  'Цвет границы большого круга.': 'Outline color of the large circle.',
+  'Цвет большого шара.': 'Color of the large hunter ball.',
+  'Видимость центрального прозрачного круга спавна.': 'Opacity of the central translucent spawn circle.',
 };
 
 const optionEn: Record<string, Record<string, string>> = {
@@ -489,7 +531,10 @@ const optionEn: Record<string, Record<string, string>> = {
     pastel: 'Pastel',
     neon: 'Neon',
     vivid: 'Vivid',
+    rainbow: 'Rainbow',
   },
+  outsideMode: { vanish: 'Vanish', clamp: 'Fill square' },
+  showCounter: { yes: 'Show', no: 'Hide' },
   onLimit: { recolor: 'Recolor only', stop: 'Stop multiplying' },
   blend: { add: 'Additive', normal: 'Normal' },
   spinMode: { sync: 'Synchronized', spread: 'Varied' },
@@ -566,6 +611,11 @@ const presetEn: Record<string, { name: string; description: string; statusLabel:
     name: 'Claw Multiplier',
     description: 'Mechanical claws on the circle edges snap shut on balls, shifting colors and multiplying them.',
     statusLabel: 'Balls / budget',
+  },
+  'chain-spawner': {
+    name: 'Chain Spawner',
+    description: 'A large white ball clears small colored balls, spawning two more in the center; balls leaving the circle vanish.',
+    statusLabel: 'Balls / limit',
   },
 };
 
