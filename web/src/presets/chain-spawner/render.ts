@@ -35,6 +35,20 @@ function getPalette(name: string): readonly string[] {
   return cached;
 }
 
+// Pre-allocated per-bucket index storage reused every frame (avoids GC pressure).
+// Sized for the maximum allowed dots (checked/grown lazily).
+let _bucketData: Uint16Array | null = null;        // flat [bucket0 indices … | bucket1 indices … | …]
+let _bucketCounts = new Uint16Array(COLOR_BUCKETS); // how many entries in each bucket this frame
+let _bucketCapacity = 0;                            // total slots in _bucketData
+
+function ensureBucketCapacity(n: number): Uint16Array {
+  if (_bucketData === null || n > _bucketCapacity) {
+    _bucketCapacity = n + 128; // over-allocate slightly
+    _bucketData = new Uint16Array(COLOR_BUCKETS * _bucketCapacity);
+  }
+  return _bucketData;
+}
+
 export function drawChainSpawner(
   ctx: CanvasRenderingContext2D,
   world: ReturnType<typeof createWorld>,
@@ -59,27 +73,37 @@ export function drawChainSpawner(
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 
-  // Batch small colored dots into 24 color buckets for fast rendering even at 15 000 dots.
+  // O(N) single pass: sort dot indices into per-color buckets, then draw each bucket in one path.
   const n = world.count;
   const r = physics.dotRadius;
   const { xs, ys, colors } = world;
+
+  const bucketData = ensureBucketCapacity(n);
+  _bucketCounts.fill(0);
+
+  // Single O(N) pass — assign each dot index to its bucket
+  for (let i = 0; i < n; i++) {
+    const c = colors[i]!;
+    const slot = c * _bucketCapacity + _bucketCounts[c]!;
+    bucketData[slot] = i;
+    _bucketCounts[c]!++;
+  }
+
+  // Draw each non-empty bucket as a single filled path
   for (let c = 0; c < COLOR_BUCKETS; c++) {
-    let started = false;
-    for (let i = 0; i < n; i++) {
-      if (colors[i] !== c) continue;
-      if (!started) {
-        ctx.beginPath();
-        started = true;
-      }
+    const cnt = _bucketCounts[c]!;
+    if (cnt === 0) continue;
+    const base = c * _bucketCapacity;
+    ctx.beginPath();
+    for (let j = 0; j < cnt; j++) {
+      const i = bucketData[base + j]!;
       const x = xs[i]!;
       const y = ys[i]!;
       ctx.moveTo(x + r, y);
       ctx.arc(x, y, r, 0, TAU);
     }
-    if (started) {
-      ctx.fillStyle = palette[c]!;
-      ctx.fill();
-    }
+    ctx.fillStyle = palette[c]!;
+    ctx.fill();
   }
 
   // Translucent spawn circle in the center.
