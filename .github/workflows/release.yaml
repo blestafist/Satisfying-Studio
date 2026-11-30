@@ -7,8 +7,25 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Версия релиза (например, v0.1.0 или v1.0.0-rc.1)'
+        description: 'Версия (например, v0.1.0 или v0.1.0-deep-alpha.1)'
         required: true
+        type: string
+      channel:
+        description: 'Канал релиза (auto — определить по суффиксу версии)'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - deep-alpha
+          - alpha
+          - beta
+          - pre-release
+          - release
+      notes:
+        description: 'Release notes (необязательно; добавляются в начало описания)'
+        required: false
+        default: ''
         type: string
       publish_image:
         description: 'Опубликовать Docker-образ в GitHub Container Registry (ghcr.io)'
@@ -16,13 +33,13 @@ on:
         default: true
         type: boolean
       push_latest:
-        description: 'Обновить тег :latest (только для стабильной версии без суффикса)'
+        description: 'Обновить тег канала (:latest для release, :deep-alpha/:alpha/:beta/:pre-release)'
         required: false
         default: true
         type: boolean
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
+  group: release-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}', inputs.version, inputs.channel) || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -46,27 +63,61 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_NOTES: ${{ inputs.notes }}
           INPUT_PUBLISH_IMAGE: ${{ inputs.publish_image }}
           INPUT_PUSH_LATEST: ${{ inputs.push_latest }}
           REF_NAME: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            VERSION="$INPUT_VERSION"
+            RAW_VERSION="$INPUT_VERSION"
+            SELECTED_CHANNEL="$INPUT_CHANNEL"
             PUBLISH_IMAGE="$INPUT_PUBLISH_IMAGE"
-            PUSH_LATEST="$INPUT_PUSH_LATEST"
+            PUSH_CHANNEL_TAG="$INPUT_PUSH_LATEST"
           else
-            VERSION="$REF_NAME"
+            RAW_VERSION="$REF_NAME"
+            SELECTED_CHANNEL="auto"
             PUBLISH_IMAGE="true"
-            PUSH_LATEST="true"
+            PUSH_CHANNEL_TAG="true"
           fi
 
-          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Некорректный формат версии '$VERSION'. Ожидается SemVer вида v0.1.0 или v1.0.0-rc.1."
+          if [[ ! "$RAW_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Некорректный формат версии '$RAW_VERSION'. Ожидается SemVer вида v0.1.0 или v0.1.0-deep-alpha.1."
             exit 1
+          fi
+
+          if [[ "$RAW_VERSION" == *-* ]]; then
+            VERSION="$RAW_VERSION"
+            SUFFIX="${RAW_VERSION#*-}"
+            if [ "$SELECTED_CHANNEL" = "release" ]; then
+              echo "::error::Для стабильного канала 'release' версия не должна содержать pre-release суффикс ('$RAW_VERSION')."
+              exit 1
+            elif [ "$SELECTED_CHANNEL" = "auto" ]; then
+              case "$SUFFIX" in
+                deep-alpha|deep-alpha.*) CHANNEL="deep-alpha" ;;
+                alpha|alpha.*)           CHANNEL="alpha" ;;
+                beta|beta.*)             CHANNEL="beta" ;;
+                *)                       CHANNEL="pre-release" ;;
+              esac
+            else
+              CHANNEL="$SELECTED_CHANNEL"
+            fi
+          else
+            if [ "$SELECTED_CHANNEL" = "auto" ] || [ "$SELECTED_CHANNEL" = "release" ]; then
+              VERSION="$RAW_VERSION"
+              CHANNEL="release"
+            elif [ "$SELECTED_CHANNEL" = "pre-release" ]; then
+              VERSION="${RAW_VERSION}-rc.${RUN_NUMBER}"
+              CHANNEL="pre-release"
+            else
+              VERSION="${RAW_VERSION}-${SELECTED_CHANNEL}.${RUN_NUMBER}"
+              CHANNEL="$SELECTED_CHANNEL"
+            fi
           fi
 
           EXISTING_JSON=$(gh api --paginate "repos/${REPO}/releases" \
@@ -89,15 +140,27 @@ jobs:
             fi
           fi
 
-          IS_PRERELEASE="false"
-          if [[ "$VERSION" == *-* ]]; then
-            IS_PRERELEASE="true"
+          IS_PRERELEASE="true"
+          CHANNEL_DOCKER_TAG="$CHANNEL"
+          RELEASE_TITLE="Satisfying Studio ${VERSION} (${CHANNEL})"
+          if [ "$CHANNEL" = "release" ]; then
+            IS_PRERELEASE="false"
+            CHANNEL_DOCKER_TAG="latest"
+            RELEASE_TITLE="Satisfying Studio ${VERSION}"
           fi
 
-          TAG_LATEST="false"
-          if [ "$IS_PRERELEASE" = "false" ] && [ "$PUSH_LATEST" = "true" ]; then
-            TAG_LATEST="true"
+          CUSTOM_NOTES=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_NOTES" ]; then
+            CUSTOM_NOTES="$INPUT_NOTES"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            REF_TYPE=$(git cat-file -t "refs/tags/${VERSION}" 2>/dev/null || true)
+            if [ "$REF_TYPE" = "tag" ]; then
+              CUSTOM_NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/${VERSION}")
+            fi
           fi
+
+          mkdir -p dist-release
+          printf '%s\n' "$CUSTOM_NOTES" > dist-release/CUSTOM_NOTES.md
 
           IMAGE_NAME="ghcr.io/${REPO,,}"
           SHORT_SHA="${SHA:0:7}"
@@ -105,11 +168,14 @@ jobs:
 
           {
             echo "version=$VERSION"
+            echo "channel=$CHANNEL"
+            echo "channel_docker_tag=$CHANNEL_DOCKER_TAG"
+            echo "release_title=$RELEASE_TITLE"
             echo "already_published=$ALREADY_PUBLISHED"
             echo "existing_draft_id=$EXISTING_DRAFT_ID"
             echo "is_prerelease=$IS_PRERELEASE"
             echo "publish_image=$PUBLISH_IMAGE"
-            echo "tag_latest=$TAG_LATEST"
+            echo "push_channel_tag=$PUSH_CHANNEL_TAG"
             echo "image_name=$IMAGE_NAME"
             echo "short_sha=$SHORT_SHA"
             echo "archive_name=$ARCHIVE_NAME"
@@ -121,7 +187,8 @@ jobs:
           IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
           VERSION: ${{ steps.meta.outputs.version }}
           SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
-          TAG_LATEST: ${{ steps.meta.outputs.tag_latest }}
+          CHANNEL_DOCKER_TAG: ${{ steps.meta.outputs.channel_docker_tag }}
+          PUSH_CHANNEL_TAG: ${{ steps.meta.outputs.push_channel_tag }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
@@ -129,8 +196,8 @@ jobs:
           CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
           TAGS=(-t "${IMAGE_NAME}:${VERSION}" -t "${IMAGE_NAME}:sha-${SHORT_SHA}")
-          if [ "$TAG_LATEST" = "true" ]; then
-            TAGS+=(-t "${IMAGE_NAME}:latest")
+          if [ "$PUSH_CHANNEL_TAG" = "true" ]; then
+            TAGS+=(-t "${IMAGE_NAME}:${CHANNEL_DOCKER_TAG}")
           fi
 
           docker build \
@@ -178,15 +245,16 @@ jobs:
           IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
           VERSION: ${{ steps.meta.outputs.version }}
           SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
-          TAG_LATEST: ${{ steps.meta.outputs.tag_latest }}
+          CHANNEL_DOCKER_TAG: ${{ steps.meta.outputs.channel_docker_tag }}
+          PUSH_CHANNEL_TAG: ${{ steps.meta.outputs.push_channel_tag }}
         run: |
           set -euo pipefail
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
           docker push "${IMAGE_NAME}:${VERSION}"
           docker push "${IMAGE_NAME}:sha-${SHORT_SHA}"
-          if [ "$TAG_LATEST" = "true" ]; then
-            docker push "${IMAGE_NAME}:latest"
+          if [ "$PUSH_CHANNEL_TAG" = "true" ]; then
+            docker push "${IMAGE_NAME}:${CHANNEL_DOCKER_TAG}"
           fi
 
           IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_NAME}:${VERSION}" || true)
@@ -210,9 +278,13 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
           VERSION: ${{ steps.meta.outputs.version }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          CHANNEL_DOCKER_TAG: ${{ steps.meta.outputs.channel_docker_tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
           EXISTING_DRAFT_ID: ${{ steps.meta.outputs.existing_draft_id }}
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           PUBLISH_IMAGE: ${{ steps.meta.outputs.publish_image }}
+          PUSH_CHANNEL_TAG: ${{ steps.meta.outputs.push_channel_tag }}
           IMAGE_NAME: ${{ steps.meta.outputs.image_name }}
           IMAGE_DIGEST: ${{ steps.push.outputs.image_digest }}
           ARCHIVE_NAME: ${{ steps.meta.outputs.archive_name }}
@@ -225,8 +297,19 @@ jobs:
             -f target_commitish="$SHA" \
             -q '.body' 2>/dev/null || true)
 
+          CUSTOM_NOTES=""
+          if [ -f dist-release/CUSTOM_NOTES.md ] && grep -q '[^[:space:]]' dist-release/CUSTOM_NOTES.md; then
+            CUSTOM_NOTES=$(cat dist-release/CUSTOM_NOTES.md)
+          fi
+
           NOTES_FILE="dist-release/RELEASE_NOTES.md"
           {
+            echo "- **Канал:** \`${CHANNEL}\`"
+            echo ""
+            if [ -n "$CUSTOM_NOTES" ]; then
+              echo "$CUSTOM_NOTES"
+              echo ""
+            fi
             echo "## Docker-образ"
             echo ""
             if [ "$PUBLISH_IMAGE" = "true" ]; then
@@ -235,6 +318,9 @@ jobs:
               echo "docker run --rm --read-only -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
               echo "\`\`\`"
               echo ""
+              if [ "$PUSH_CHANNEL_TAG" = "true" ]; then
+                echo "- **Тег канала:** \`${IMAGE_NAME}:${CHANNEL_DOCKER_TAG}\`"
+              fi
               if [ -n "$IMAGE_DIGEST" ]; then
                 echo "- **Digest:** \`${IMAGE_DIGEST}\`"
               fi
@@ -261,26 +347,31 @@ jobs:
             gh api -X DELETE "repos/${REPO}/releases/${EXISTING_DRAFT_ID}"
           fi
 
-          PRERELEASE_FLAG=()
+          RELEASE_FLAGS=(--latest=false)
           if [ "$IS_PRERELEASE" = "true" ]; then
-            PRERELEASE_FLAG+=(--prerelease)
+            RELEASE_FLAGS+=(--prerelease)
+          elif [ "$PUSH_CHANNEL_TAG" = "true" ]; then
+            RELEASE_FLAGS=(--latest=true)
           fi
 
           RELEASE_URL=$(gh release create "$VERSION" \
             --draft \
             --target "$SHA" \
-            --title "Satisfying Studio ${VERSION}" \
+            --title "$RELEASE_TITLE" \
             --notes-file "$NOTES_FILE" \
-            "${PRERELEASE_FLAG[@]}" \
+            "${RELEASE_FLAGS[@]}" \
             "dist-release/${ARCHIVE_NAME}#Docker image (linux/amd64, tar.gz)" \
             "dist-release/SHA256SUMS.txt#SHA256 checksums")
 
           {
-            echo "### Черновик релиза \`$VERSION\` готов"
+            echo "### Черновик релиза \`$VERSION\` (\`$CHANNEL\`) готов"
             echo ""
             echo "- **Release:** $RELEASE_URL"
             if [ "$PUBLISH_IMAGE" = "true" ]; then
               echo "- **Image:** \`${IMAGE_NAME}:${VERSION}\`"
+              if [ "$PUSH_CHANNEL_TAG" = "true" ]; then
+                echo "- **Channel tag:** \`${IMAGE_NAME}:${CHANNEL_DOCKER_TAG}\`"
+              fi
             fi
             echo "- **Archive:** \`${ARCHIVE_NAME}\`"
           } >> "$GITHUB_STEP_SUMMARY"
