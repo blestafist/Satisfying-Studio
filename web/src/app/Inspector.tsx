@@ -7,8 +7,8 @@ import type { Variation } from '../simulation/variation';
 import { Icon } from '../ui/Icon';
 import { translateField, uiText, useLang } from '../ui/i18n';
 
-function NumberControl({ field, id, hintId, value, change }: {
-  field: Extract<FieldSpec, { kind: 'number' }>; id: string; hintId?: string; value: number; change: (value: number) => void;
+function NumberControl({ field, id, description, max, value, change }: {
+  field: Extract<FieldSpec, { kind: 'number' }>; id: string; description?: string; max: number; value: number; change: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -22,14 +22,14 @@ function NumberControl({ field, id, hintId, value, change }: {
     if (drag !== null) change(drag);
     setDrag(null);
   }
-  const fraction = ((drag ?? value) - field.min) / (field.max - field.min);
+  const fraction = max === field.min ? 1 : ((drag ?? value) - field.min) / (max - field.min);
   return <div className="numeric">
-    <input type="range" aria-labelledby={`${id}-label`} aria-describedby={hintId} aria-valuetext={`${drag ?? value}${field.unit ? ` ${field.unit}` : ''}`}
+    <input type="range" aria-labelledby={`${id}-label`} aria-describedby={description} aria-valuetext={`${drag ?? value}${field.unit ? ` ${field.unit}` : ''}`}
       style={{ backgroundImage: `linear-gradient(to right, var(--md-sys-color-primary) ${fraction * 100}%, var(--md-sys-color-secondary-container) 0)` }}
-      min={field.min} max={field.max} step={field.step} value={drag ?? value}
+      min={field.min} max={max} step={field.step} value={drag ?? value} disabled={max === field.min}
       onChange={(e) => field.mode === 'live' ? change(+e.target.value) : setDrag(+e.target.value)}
       onPointerUp={commitSlider} onPointerCancel={() => setDrag(null)} onKeyUp={commitSlider} onBlur={commitSlider} />
-    <input className="numeric-value" id={id} type="text" aria-describedby={hintId} inputMode="decimal" autoComplete="off" value={draft ?? String(drag ?? value)}
+    <input className="numeric-value" id={id} type="text" aria-describedby={description} inputMode="decimal" autoComplete="off" value={draft ?? String(drag ?? value)}
       onChange={(e) => setDraft(e.target.value)} onBlur={commitText} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
   </div>;
 }
@@ -54,13 +54,17 @@ function PercentSlider({ label, hint, max = 100, value, onChange }: {
   </>;
 }
 
-function InspectorField({ field, value, locked, change, toggleLock, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
+function InspectorField({ field, value, locked, change, toggleLock, limit, error, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
   field: FieldSpec; value: number | string; locked: boolean; change: (value: number | string) => void; toggleLock: () => void;
+  limit?: number; error?: string;
   backgroundImage?: BackgroundImage | null; backgroundError?: string;
   onBackgroundFile?: (file: File) => void; onBackgroundDim?: (dim: number) => void; onBackgroundClear?: () => void;
 }) {
   const id = useId();
   const hintId = field.hint ? `${id}-hint` : undefined;
+  const rangeId = limit !== undefined ? `${id}-range` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const description = [hintId, rangeId, errorId].filter(Boolean).join(' ') || undefined;
   const t = uiText[useLang()];
   const hasBgTools = Boolean(onBackgroundFile && onBackgroundClear && onBackgroundDim);
   const hasBgImage = hasBgTools && Boolean(backgroundImage);
@@ -76,8 +80,9 @@ function InspectorField({ field, value, locked, change, toggleLock, backgroundIm
       </div>
     </div>
     {field.hint && <p className="parameter-hint" id={hintId}>{field.hint}</p>}
-    {field.kind === 'number' && <NumberControl id={id} hintId={hintId} field={field} value={Number(value)} change={change} />}
-    {field.kind === 'choice' && <select id={id} aria-describedby={hintId} value={value} onChange={(e) => change(e.target.value)}>
+    {field.kind === 'number' && limit !== undefined && <p className="parameter-limit" id={rangeId}>{t.currentMaximum(limit)}</p>}
+    {field.kind === 'number' && <NumberControl id={id} description={description} max={limit ?? field.max} field={field} value={Number(value)} change={change} />}
+    {field.kind === 'choice' && <select id={id} aria-describedby={description} value={value} onChange={(e) => change(e.target.value)}>
       {Object.entries(field.options).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
     </select>}
     {field.kind === 'color' && (hasBgImage && backgroundImage ? <>
@@ -109,6 +114,7 @@ function InspectorField({ field, value, locked, change, toggleLock, backgroundIm
         }} />
       </label>}
     </div>)}
+    {error && <p className="notice error" id={errorId} role="alert">{t.changeNotApplied} {error}</p>}
     {hasBgTools && backgroundError && <p className="notice error" role="alert">{backgroundError}</p>}
   </div>;
 }
@@ -167,8 +173,8 @@ const sectionMeta = [
   { mode: 'live', icon: 'sun' },
 ] as const;
 
-export function Inspector({ preset, params, locked, error, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
-  preset: Preset; params: Parameters; locked: ReadonlySet<string>; error: string;
+export function Inspector({ preset, params, locked, error, errorField, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
+  preset: Preset; params: Parameters; locked: ReadonlySet<string>; error: string; errorField?: string;
   section: InspectorSection; selectSection: (section: InspectorSection) => void;
   level: InspectorLevel; selectLevel: (level: InspectorLevel) => void;
   change: (key: string, value: number | string) => void; toggleLock: (key: string) => void;
@@ -196,6 +202,7 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
     ...(preset.passSound ? [{ mode: 'sound' as const, icon: 'volume' as const, ...t.sections.sound }] : []),
   ];
   const active = tabs.find((item) => item.mode === section) ?? tabs[0];
+  const inlineError = fields.some(([key, field]) => key === errorField && field.mode === active?.mode);
   return <aside className="inspector panel" aria-label={t.inspector}>
     <header className="inspector-heading"><div><p className="eyebrow"><Icon name="sliders" /> {t.sceneSettings}</p><h2>{t.inspector}</h2></div>
       <button className="icon-button subtle" type="button" onClick={reset} title={t.resetAll} aria-label={t.resetAll}><Icon name="restart" /></button></header>
@@ -216,12 +223,14 @@ export function Inspector({ preset, params, locked, error, section, selectSectio
       </label>)}
     </div>}
     {active && <p className="inspector-note">{active.note}</p>}
-    {error && <p className="notice error" role="alert">{error}</p>}
+    {error && !inlineError && <p className="notice error" role="alert">{error}</p>}
     {available.map(({ mode, fields }) => <div key={mode} hidden={mode !== active?.mode}>
       {[...new Set(fields.map(([, field]) => field.group))].map((group, index) => <details key={group} open={level === 'simple' || index === 0 ? true : undefined}>
         <summary>{group}<Icon name="chevron" /></summary>
         <div className="parameter-list">{fields.map(([key, field]) => field.group === group && <InspectorField key={key} field={field}
           value={params[key]!} locked={locked.has(key)} change={(value) => change(key, value)} toggleLock={() => toggleLock(key)}
+          error={key === errorField ? error : undefined}
+          limit={field.kind === 'number' && field.maxFor ? Math.min(field.max, field.maxFor(params)) : undefined}
           {...(key === 'background' ? { backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear } : {})} />)}</div>
       </details>)}
     </div>)}

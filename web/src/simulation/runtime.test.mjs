@@ -77,10 +77,13 @@ test('maximum-speed microsteps prevent tunneling at minimum thickness', () => {
 
 test('accepts touching walls and reserves one unit past the opening for the ball center', () => {
   const cfg = { ...base, count: 9, inner: 106, outer: 174 };
+  assert.equal(preset.schema.count.maxFor(base), 30);
+  assert.equal(preset.schema.count.maxFor(cfg), cfg.count);
   assert.equal(preset.validate(cfg), null); // Step 8.5 = 3 + 9 / 2 + 1
   assert.match(preset.validate({ ...cfg, outer: 173 }), /Шарику тесно между кольцами/);
   assert.match(preset.validate({ ...base, count: 32 }), /Шарику тесно между кольцами/);
-  assert.match(preset.validate({ ...base, radius: 4 }), /Шарику тесно между кольцами/);
+  assert.equal(preset.schema.count.maxFor({ ...base, radius: 4 }), 27);
+  assert.match(preset.validate({ ...base, radius: 4 }), /не больше 27 колец/);
 });
 
 test('clears an open ring and bounces off the next solid wall in tight and spaced layouts', () => {
