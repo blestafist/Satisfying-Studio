@@ -194,22 +194,27 @@ export function createWorld(p: ChainSpawnerParameters, seed: number) {
     const endX = hunter.x;
     const endY = hunter.y;
 
-    let hitNow = 0;
+    // Find the first (closest) small dot the hunter sweeps through this tick.
+    // We deliberately hit at most one dot per tick so the chain stays stable:
+    // kill 1 → spawn spawnPerHit (default 2). No exponential pile-up.
+    let firstHit = -1;
+    let firstDistSq = Infinity;
     for (let i = count - 1; i >= 0; i--) {
       const px = xs[i]!;
       const py = ys[i]!;
-      if (
-        pointSegDistSq(px, py, prevX, prevY, midX, midY) <= hitRSq
-        || pointSegDistSq(px, py, midX, midY, endX, endY) <= hitRSq
-      ) {
-        removeDotAt(i);
-        hitNow++;
+      const d1 = pointSegDistSq(px, py, prevX, prevY, midX, midY);
+      const d2 = pointSegDistSq(px, py, midX, midY, endX, endY);
+      const d = Math.min(d1, d2);
+      if (d <= hitRSq && d < firstDistSq) {
+        firstDistSq = d;
+        firstHit = i;
       }
     }
 
-    if (hitNow > 0) {
-      world.kills += hitNow;
-      const toSpawn = hitNow * p.spawnPerHit;
+    if (firstHit >= 0) {
+      removeDotAt(firstHit);
+      world.kills++;
+      const toSpawn = p.spawnPerHit;
       for (let k = 0; k < toSpawn && count < p.maxDots; k++) {
         spawnDot(true);
       }
