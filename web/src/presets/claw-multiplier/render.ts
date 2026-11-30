@@ -136,7 +136,10 @@ export function drawClawMultiplier(
   background?: BackgroundImage | null,
 ) {
   const { width, height } = ctx.canvas;
-  const scale = Math.min(width, height) / 680;
+  const gearRadius = Math.max(18, physics.armThickness * 2.1);
+  // Fit the full 360° swing of both claws inside the frame (with a small margin).
+  const maxReach = physics.arena + Math.max(physics.clawLength + physics.armThickness * 0.5, gearRadius * 1.2) + 12;
+  const scale = Math.min(width, height) / (2 * maxReach);
   const palette = palettes[String(visual.palette)] ?? palettes.vivid!;
   const arenaColor = String(visual.arenaColor);
   const clawColor = String(visual.clawColor);
@@ -208,50 +211,51 @@ export function drawClawMultiplier(
     ctx.fill();
   }
 
-  // Clip bursts and rotating claw arms cleanly inside the arena.
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, 0, physics.arena, 0, TAU);
-  ctx.clip();
-
-  for (const burst of world.bursts) {
-    const age = (frameTick - burst.tick) * STEP;
-    if (age < 0 || age > 0.35) continue;
-    const t = age / 0.35;
-    const tint = palette[burst.color % palLen]!;
-    const ringR = 14 + t * physics.clawLength * 0.72;
-
+  // Clip burst shockwaves cleanly inside the arena, while claws rotate freely outside the circle.
+  if (world.bursts.length > 0) {
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (1 - t) * 0.75;
-    ctx.strokeStyle = tint;
-    ctx.lineWidth = Math.max(1.5, 5 * (1 - t));
     ctx.beginPath();
-    ctx.arc(burst.x, burst.y, ringR, 0, TAU);
-    ctx.stroke();
+    ctx.arc(0, 0, physics.arena, 0, TAU);
+    ctx.clip();
 
-    if (sparks > 0) {
-      ctx.fillStyle = '#ffffff';
+    for (const burst of world.bursts) {
+      const age = (frameTick - burst.tick) * STEP;
+      if (age < 0 || age > 0.35) continue;
+      const t = age / 0.35;
+      const tint = palette[burst.color % palLen]!;
+      const ringR = 14 + t * physics.clawLength * 0.72;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (1 - t) * 0.75;
+      ctx.strokeStyle = tint;
+      ctx.lineWidth = Math.max(1.5, 5 * (1 - t));
       ctx.beginPath();
-      const sr = Math.max(1, 3.2 * (1 - t));
-      for (let i = 0; i < sparks; i++) {
-        const a = (i / sparks) * TAU + (burst.tick % 17) * 0.19;
-        const dist = 10 + t * physics.clawLength * (0.55 + ((i * 37) % 10) * 0.04);
-        const sx = burst.x + Math.cos(a) * dist;
-        const sy = burst.y + Math.sin(a) * dist;
-        ctx.moveTo(sx + sr, sy);
-        ctx.arc(sx, sy, sr, 0, TAU);
+      ctx.arc(burst.x, burst.y, ringR, 0, TAU);
+      ctx.stroke();
+
+      if (sparks > 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        const sr = Math.max(1, 3.2 * (1 - t));
+        for (let i = 0; i < sparks; i++) {
+          const a = (i / sparks) * TAU + (burst.tick % 17) * 0.19;
+          const dist = 10 + t * physics.clawLength * (0.55 + ((i * 37) % 10) * 0.04);
+          const sx = burst.x + Math.cos(a) * dist;
+          const sy = burst.y + Math.sin(a) * dist;
+          ctx.moveTo(sx + sr, sy);
+          ctx.arc(sx, sy, sr, 0, TAU);
+        }
+        ctx.fill();
       }
-      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }
 
   drawClawArms(ctx, world.claws, physics, clawColor);
-  ctx.restore();
 
   // Mechanical gears fixed on the left & right rim, drawn from cached sprite.
-  const gearRadius = Math.max(18, physics.armThickness * 2.1);
   const sprite = getGearSprite(gearRadius, clawColor);
   for (const claw of world.claws) {
     if (sprite.canvas) {
