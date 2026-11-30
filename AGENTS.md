@@ -26,7 +26,7 @@
 - **Локальная релизная сборка образа:** `docker build --platform linux/amd64 --build-arg GOAMD64=v1 -t satisfying-studio:local .`, затем проверка запуска с `--read-only` (как в [compose.yaml](compose.yaml)), `GET /healthz` и главной страницы.
 - **Автоматический релиз в GitHub Actions ([release.yaml](.github/workflows/release.yaml)):**
   1. Перед выпуском прогони проверки для `web/` и `server/` и закоммить изменения.
-  2. Используй SemVer-тег вида `vX.Y.Z` (для pre-release — с суффиксом, например `v0.1.0-rc.1`).
-  3. Запусти сборку одним из способов: запушь тег `vX.Y.Z` в `origin` либо запусти workflow `Release Docker & Draft` вручную через `workflow_dispatch` с параметром `version`.
-  4. Workflow соберёт образ `linux/amd64` с `GOAMD64=v1`, выполнит smoke-тест контейнера, при включённом `publish_image` запушит теги в `ghcr.io/blestafist/satisfying-studio`, соберёт архив `satisfying-studio-<version>-linux-amd64.tar.gz` + `SHA256SUMS.txt` и создаст **черновик** GitHub Release (`--draft`).
+  2. Используй SemVer-тег вида `vX.Y.Z` для стабильного канала (`release`) или с суффиксом канала (`vX.Y.Z-deep-alpha.1`, `vX.Y.Z-alpha.1`, `vX.Y.Z-beta.1`, `vX.Y.Z-rc.1`).
+  3. Запусти сборку одним из способов: запушь тег `v...` в `origin` (аннотация `git tag -a` попадёт в release notes) либо запусти workflow `Release Docker & Draft` вручную через `workflow_dispatch`, выбрав `version`, `channel` (`auto`, `deep-alpha`, `alpha`, `beta`, `pre-release`, `release`) и необязательные `notes`.
+  4. Workflow соберёт образ `linux/amd64` с `GOAMD64=v1`, выполнит smoke-тест контейнера, при включённом `publish_image` запушит в `ghcr.io/blestafist/satisfying-studio` версионный тег, `sha-...` и тег канала (`:latest` для `release`, иначе `:deep-alpha` / `:alpha` / `:beta` / `:pre-release`), соберёт `satisfying-studio-<version>-linux-amd64.tar.gz` + `SHA256SUMS.txt` и создаст **черновик** GitHub Release (`--draft`, с `--prerelease` для всех каналов кроме `release`).
   5. Черновик проверяется и публикуется вручную в GitHub UI. Не создавай релиз без `--draft` в автоматическом пайплайне.
