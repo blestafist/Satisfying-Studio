@@ -27,6 +27,17 @@ test('defaults are valid and deterministic across seeds', () => {
   assert.deepEqual(a.hunter, b.hunter);
 });
 
+test('gravity pulls only the large white ball while small dots fly linearly without gravity', () => {
+  const world = createWorld({ ...base, gravity: 480, initialDots: 1, dotSpeed: 20 }, 42017);
+  const startVy = world.hunter.vy;
+  const dotVx0 = world.vxs[0];
+  const dotVy0 = world.vys[0];
+  for (let i = 0; i < 30; i++) world.step();
+  assert.ok(world.hunter.vy > startVy, 'white ball accelerates downward under gravity');
+  assert.equal(world.vxs[0], dotVx0, 'small dot vx unchanged');
+  assert.equal(world.vys[0], dotVy0, 'small dot vy unchanged without gravity');
+});
+
 test('hitting one small ball removes it and spawns spawnPerHit in the center spawn ring', () => {
   const quiet = { ...base, initialDots: 1, spawnPerHit: 2, dotSpeed: 0, hunterSpeed: 200, spawnRadius: 12 };
   const world = createWorld(quiet, 11);

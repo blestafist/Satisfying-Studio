@@ -266,7 +266,7 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
   },
   'chain-spawner': {
     arena: 'Circle radius',
-    gravity: 'Gravity',
+    gravity: 'White ball gravity',
     arenaColor: 'Circle color',
   },
 };
@@ -491,7 +491,7 @@ const hintEn: Record<string, string> = {
   'Размер большого белого шара, который убирает мелкие шары.': 'Radius of the large white ball that clears small balls.',
   'Скорость движения большого белого шара.': 'Speed of the large white ball.',
   'Доля сохраняемой скорости белого шара при отскоке от границы.': 'Elasticity of the white ball bouncing off the boundary.',
-  'По умолчанию 0 — шары летят по прямой без гравитации.': 'Default 0 — balls move linearly without gravity.',
+  'Гравитация для большого белого шара (мелкие шарики летят прямо без гравитации).': 'Gravity applied to the large white ball (small balls travel linearly without gravity).',
   'Направление старта большого белого шара.': 'Launch angle of the large white ball.',
   'Набор цветов мелких шариков.': 'Color palette for the small balls.',
   'Надпись «Number of balls : N» над белым кругом.': 'Displays “Number of balls : N” above the white circle.',

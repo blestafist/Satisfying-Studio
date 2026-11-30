@@ -44,7 +44,7 @@ export function drawChainSpawner(
   background?: BackgroundImage | null,
 ) {
   const { width, height } = ctx.canvas;
-  const extent = physics.outsideMode === 'clamp' ? physics.arena * 1.06 + 24 : physics.arena + 24;
+  const extent = physics.outsideMode === 'clamp' ? physics.arena * 1.06 + 44 : physics.arena + 44;
   const scale = Math.min(width, height) / (2 * extent);
   const palette = getPalette(String(visual.palette));
   const arenaColor = String(visual.arenaColor);
@@ -113,8 +113,8 @@ export function drawChainSpawner(
     ctx.fillStyle = arenaColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.font = '700 22px system-ui, sans-serif';
-    ctx.fillText(`Number of balls : ${n}`, 0, -physics.arena - 22);
+    ctx.font = '700 38px system-ui, sans-serif';
+    ctx.fillText(`Number of balls : ${n}`, 0, -physics.arena - 26);
   }
 
   ctx.restore();

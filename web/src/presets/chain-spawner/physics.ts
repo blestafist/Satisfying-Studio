@@ -60,13 +60,13 @@ export function createWorld(p: ChainSpawnerParameters, seed: number) {
     spawnDot(true);
   }
 
-  // Launch the large white ball along a star-pattern chord that passes near the inner spawn zone.
+  // Launch the large white ball from the upper side so gravity arcs it across the circle.
   const moveAngle = p.hunterAngle * DEG + (random() * 2 - 1) * 0.22;
   const startPosAngle = moveAngle + Math.PI + 0.34;
   const startDist = p.arena * 0.62;
   const hunter: HunterBall = {
     x: Math.cos(startPosAngle) * startDist,
-    y: Math.sin(startPosAngle) * startDist,
+    y: Math.min(Math.sin(startPosAngle) * startDist, -p.arena * 0.25),
     vx: Math.cos(moveAngle) * p.hunterSpeed,
     vy: Math.sin(moveAngle) * p.hunterSpeed,
     r: p.hunterRadius,
@@ -159,10 +159,8 @@ export function createWorld(p: ChainSpawnerParameters, seed: number) {
     if (world.finished) return;
     world.tick++;
 
-    // 1. Advance small colored dots along their vectors (no gravity by default) and handle circle exit.
-    const gravStep = p.gravity * STEP;
+    // 1. Advance small colored dots linearly without gravity and handle circle exit.
     for (let i = count - 1; i >= 0; i--) {
-      if (gravStep !== 0) vys[i]! += gravStep;
       const nx = xs[i]! + vxs[i]! * STEP;
       const ny = ys[i]! + vys[i]! * STEP;
 
