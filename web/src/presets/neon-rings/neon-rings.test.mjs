@@ -30,8 +30,9 @@ function recordedBallPositions(run, visual) {
 }
 
 test('Neon Rings shares the physics schema, trajectory and finish with Ring Escape', () => {
+  const mechanics = ({ kind, mode, min, max, step, vary, options }) => ({ kind, mode, min, max, step, vary, choices: options && Object.keys(options) });
   for (const key of Object.keys(physicsSchema)) {
-    assert.deepEqual(ring.schema[key], { ...neon.schema[key], initial: ring.schema[key].initial });
+    assert.deepEqual(mechanics(ring.schema[key]), mechanics(neon.schema[key]), key);
   }
   const ringParams = { ...defaults(ring.schema), ...defaults(physicsSchema) };
   for (const seed of [1, 123, 42017]) {

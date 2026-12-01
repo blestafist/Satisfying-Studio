@@ -35,7 +35,7 @@ export function App() {
   };
   const [run, setRun] = useState(() => preset.create(params, seed));
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia(compactLayout).matches);
   const [sheet, setSheet] = useState<'presets' | 'inspector' | null>(null);
@@ -69,14 +69,14 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
-  function apply(next: Parameters, nextSeed = seed) {
+  function apply(next: Parameters, nextSeed = seed, field?: string) {
     const problem = preset.validate(next);
-    if (problem) { setError(problem); return; }
+    if (problem) { setError({ message: problem, field }); return; }
     if (nextSeed !== seed || Object.entries(preset.schema).some(([key, field]) => field.mode === 'reset' && next[key] !== params[key])) {
       setRun(preset.create(next, nextSeed));
     }
     setDrafts((previous) => ({ ...previous, [preset.id]: { ...previous[preset.id]!, params: next, seed: nextSeed } }));
-    setError('');
+    setError(null);
   }
 
   function choose(id: string) {
@@ -88,7 +88,7 @@ export function App() {
     if (!drafts[id]) setDrafts((previous) => ({ ...previous, [id]: draft }));
     setRun(next.create(draft.params, draft.seed));
     setPreset(next);
-    setError('');
+    setError(null);
   }
 
   function toggleLock(key: string) {
@@ -106,7 +106,7 @@ export function App() {
     ]));
     const generated = vary(preset, baseParams, locked, nextSeed, 'all');
     if (generated) { apply(generated, nextSeed); return true; }
-    setError('seedRejected');
+    setError({ message: 'seedRejected' });
     return false;
   }
 
@@ -115,7 +115,7 @@ export function App() {
     const nextSeed = randomSeed();
     const next = vary(preset, params, locked, nextSeed, scope);
     if (next) apply(next, scope === 'all' ? nextSeed : seed);
-    else setError('variationRejected');
+    else setError({ message: 'variationRejected' });
   }
 
   const stop = useCallback(() => setPlaying(false), []);
@@ -199,16 +199,16 @@ export function App() {
     return () => window.removeEventListener('keydown', shortcut);
   }, [togglePlay]);
 
-  const translatedError = error === 'seedRejected' ? t.seedRejected
-    : error === 'variationRejected' ? t.variationRejected
-    : error ? translateMessage(error, lang, preset.id, preset.schema) : '';
+  const translatedError = error?.message === 'seedRejected' ? t.seedRejected
+    : error?.message === 'variationRejected' ? t.variationRejected
+    : error ? translateMessage(error.message, lang, preset.id, preset.schema) : '';
   const translatedSoundError = soundError ? t[soundError] : '';
   const translatedBgError = bgError ? t[bgError] : '';
   const activePresetText = translatePreset(preset.id, preset, lang);
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
-  const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError}
+  const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError} errorField={error?.field}
     section={section} selectSection={setSection} level={level} selectLevel={setLevel}
-    change={(key, value) => apply({ ...params, [key]: value })} toggleLock={toggleLock} randomize={randomize}
+    change={(key, value) => apply({ ...params, [key]: value }, seed, key)} toggleLock={toggleLock} randomize={randomize}
     reset={() => { handleBgClear(); apply(defaults(preset.schema), DEFAULT_SEED); }}
     sound={sound} soundError={translatedSoundError} onSoundChange={handleSoundChange} onSoundFile={handleSoundFile} onTestSound={handleTestSound}
     backgroundImage={bgImage} backgroundError={translatedBgError} onBackgroundFile={handleBgFile} onBackgroundDim={handleBgDim} onBackgroundClear={handleBgClear} />;
@@ -228,7 +228,7 @@ export function App() {
               {Object.entries(t.themes).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </div>
-          <button type="button" className="button filled export-button" onClick={() => setExportOpen(true)}><Icon name="download" /> {t.export}</button>
+          <button type="button" className="button filled export-button" aria-label={t.export} title={t.export} onClick={() => setExportOpen(true)}><Icon name="download" /><span>{t.export}</span></button>
         </div>
       </div>
     </header>

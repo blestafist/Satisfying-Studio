@@ -64,6 +64,43 @@ test('keeps canvas and transport visible without page overflow at 320 px', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+for (const width of [1280, 360]) {
+  test(`explains compatible ring and ball sizes at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    if (width === 360) await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+
+    const inspector = page.getByRole('complementary', { name: 'Инспектор' });
+    const count = inspector.getByRole('textbox', { name: 'Количество колец' });
+    const countSlider = inspector.getByRole('slider', { name: 'Количество колец' });
+    const radius = inspector.getByRole('textbox', { name: 'Радиус шарика' });
+    const thickness = inspector.getByRole('textbox', { name: 'Толщина стенки' });
+    const set = async (field, value) => { await field.fill(value); await field.press('Enter'); };
+
+    await expect(inspector.getByRole('radio', { name: 'Основные' })).toBeChecked();
+    await expect(inspector.getByRole('combobox', { name: 'Кольцо после прохода' })).toHaveValue('remove');
+    await expect(countSlider).toHaveAttribute('max', '30');
+    await expect(inspector.getByText('Максимум при текущих размерах: 30')).toBeVisible();
+    await expect(thickness).not.toBeVisible();
+
+    await set(radius, '4');
+    await expect(radius).toHaveValue('3');
+    await expect(radius).toHaveAccessibleDescription(/не больше 27/);
+    await expect(inspector.getByRole('alert')).toBeVisible();
+    await set(count, '27');
+    await set(radius, '4');
+    await expect(radius).toHaveValue('4');
+    await expect(countSlider).toHaveAttribute('max', '27');
+    await expect(inspector.getByRole('alert')).toHaveCount(0);
+
+    await inspector.getByRole('radio', { name: 'Расширенные' }).check();
+    await set(thickness, '7');
+    await expect(countSlider).toHaveAttribute('max', '30');
+    await expect(inspector.getByText('Максимум при текущих размерах: 30')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
 test('downloads a PNG of the current canvas and returns focus on close', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Один шаг' }).click();

@@ -38,14 +38,19 @@ test('English translations cover every preset, field, unit, hint, and option wit
     assert.ok(!cyrillic.test(translateMessage(invalidMsg, 'en', preset.id, preset.schema)));
   }
 
+  const ring = presets.find(({ id }) => id === 'ring-escape');
+  const base = defaults(ring.schema);
   for (const msg of [
-    'Шарику тесно между кольцами: нужен шаг от 22 ед. Уменьшите число колец, радиус шарика или толщину дуги либо разнесите кольца.',
+    ring.validate({ ...base, count: 32 }),
+    ring.validate({ ...base, count: 1, gap: 15, radius: 17 }),
+    ring.validate({ ...base, y: 70 }),
     'Дуги движутся слишком быстро (предел 900 ед./с у края). Уменьшите вращение, орбиту или пульсацию.',
     'Слишком много сегментов: кольца × сегменты не больше 6000.',
     'Слишком много ячеек (25000, предел 20000). Увеличьте шаг или уменьшите поле.',
     'Победил шарик №3.',
     'Шариков не осталось. Пик — 42.',
   ]) {
+    assert.ok(msg);
     assert.ok(!cyrillic.test(translateMessage(msg, 'en')), `Unresolved translation: ${msg}`);
   }
 });

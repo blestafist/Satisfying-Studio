@@ -3,6 +3,7 @@ import type { Parameters, Schema } from '../../simulation/preset.ts';
 const number = (group: string, label: string, initial: number, min: number, max: number, step: number, unit?: string, vary?: readonly [number, number], advanced?: boolean, hint?: string) =>
   ({ kind: 'number', mode: 'reset', group, label, initial, min, max, step, unit, vary, advanced, hint }) as const;
 const rings = 'Кольца', rotation = 'Вращение', ball = 'Шарики', motion = 'Движение', color = 'Цвет и свет';
+const passage = 'Кольца и проход';
 
 const multipleRings = (p: Parameters) => Number(p.count) > 1;
 const anyRingSpin = (p: Parameters) => p.spin !== 0 || p.spinDelta !== 0 || (p.spinProfile === 'uniform' && p.spread !== 0);
@@ -38,17 +39,24 @@ export const physicsSchema = {
 
 export const schema = {
   ...physicsSchema,
-  count: { ...physicsSchema.count, initial: 30 },
-  gap: { ...physicsSchema.gap, initial: 55 },
-  inner: { ...physicsSchema.inner, initial: 55 },
-  outer: { ...physicsSchema.outer, initial: 302 },
-  thickness: { ...physicsSchema.thickness, initial: 9 },
-  outcome: { ...physicsSchema.outcome, initial: 'remove' },
-  spin: { ...physicsSchema.spin, initial: 50 },
-  spinProfile: { ...physicsSchema.spinProfile, initial: 'innerFast' },
-  spinRatio: { ...physicsSchema.spinRatio, initial: 2 },
-  offset: { ...physicsSchema.offset, initial: 6 },
-  radius: { ...physicsSchema.radius, initial: 3 },
+  count: { ...physicsSchema.count, group: passage, initial: 30, maxFor: (p: Parameters) => maxRingCount(Number(p.outer), Number(p.inner), Number(p.radius), Number(p.thickness)),
+    hint: 'Больше колец — больше препятствий и меньше места между стенками.' },
+  gap: { ...physicsSchema.gap, group: passage, initial: 55, label: 'Ширина выхода', hint: 'Чем шире вырез в каждом кольце, тем проще шарику проскочить.' },
+  inner: { ...physicsSchema.inner, group: passage, initial: 55, label: 'Радиус первого кольца', hint: 'Чем больше первое кольцо, тем больше места на старте и тем теснее остальным кольцам.' },
+  outer: { ...physicsSchema.outer, group: passage, initial: 302, label: 'Радиус последнего кольца', hint: 'Увеличьте, чтобы раздвинуть кольца. При одном кольце размер задаёт «Радиус первого кольца».' },
+  thickness: { ...physicsSchema.thickness, group: passage, initial: 9, label: 'Толщина стенки', hint: 'Тонкие стенки оставляют шарику больше места для прохода.' },
+  outcome: { ...physicsSchema.outcome, group: passage, initial: 'remove', label: 'Кольцо после прохода',
+    options: { shrink: 'Сжать и убрать', remove: 'Убрать сразу', keep: 'Оставить' },
+    hint: 'Кольцо меняется только после выхода через проём. От сплошной стенки шарик отскакивает.' },
+  spin: { ...physicsSchema.spin, initial: 50, hint: 'Выше 0 — по часовой стрелке, ниже 0 — против. При 0 кольца могут вращаться из-за перепада или разброса в расширенных настройках.' },
+  spinProfile: { ...physicsSchema.spinProfile, initial: 'innerFast', label: 'Какие кольца быстрее',
+    options: { uniform: 'Одинаковый темп', innerFast: 'Ближе к центру', outerFast: 'Ближе к краю' },
+    hint: 'Задаёт разницу между кольцами у центра и у края до добавления перепада или разброса.' },
+  spinRatio: { ...physicsSchema.spinRatio, initial: 2, label: 'Во сколько раз быстрее',
+    hint: '2× — быстрый край вращается вдвое быстрее медленного, если не добавлен перепад скорости.' },
+  offset: { ...physicsSchema.offset, initial: 6, label: 'Сдвиг соседних выходов', hint: 'При 0° выходы на старте выстроены в линию. Чем больше сдвиг, тем заметнее спираль.' },
+  radius: { ...physicsSchema.radius, group: passage, initial: 3, advanced: false, hint: 'Крупному шарику нужны более широкие выходы и больше места между кольцами.' },
+  gy: { ...physicsSchema.gy, label: 'Гравитация вверх / вниз', hint: 'Выше 0 шарик тянет вниз, ниже 0 — вверх. При 0 вертикального притяжения нет.' },
   palette: { kind: 'choice', mode: 'live', group: color, label: 'Палитра', initial: 'dusk', options: { spectrum: 'Спектр', dusk: 'Сумерки', mint: 'Аквамарин', heat: 'Жар' }, hint: 'Цветовая схема градиента от внутреннего кольца к внешнему.' },
   background: { kind: 'color', mode: 'live', group: color, label: 'Фон', initial: '#100a23', hint: 'Цвет заливки или собственная фоновая картинка.' },
   ballColor: { kind: 'color', mode: 'live', group: color, label: 'Цвет шарика', initial: '#fff5ff', hint: 'Цвет шарика и его светящегося шлейфа.' },
@@ -63,19 +71,23 @@ export function contactRadius(p: Pick<RingParameters, 'radius' | 'thickness'>) {
   return p.radius + p.thickness / 2;
 }
 
+function maxRingCount(outer: number, inner: number, radius: number, thickness: number) {
+  // The ball center must reach an opening even when the next wall is solid.
+  return 1 + Math.floor((outer - inner) / (contactRadius({ radius, thickness }) + PASS_MARGIN));
+}
+
 export function validate(p: RingParameters) {
   if (p.outer <= p.inner) return 'Внешний радиус должен быть больше внутреннего.';
   const contact = contactRadius(p);
-  // The center of the ball must be able to reach each opening even when the next wall is solid.
-  const minStep = contact + PASS_MARGIN;
-  if (p.count > 1 && p.outer - p.inner < (p.count - 1) * minStep) {
-    return `Шарику тесно между кольцами: нужен шаг от ${minStep} ед. Уменьшите число колец, радиус шарика или толщину дуги либо разнесите кольца.`;
+  const maxCount = maxRingCount(p.outer, p.inner, p.radius, p.thickness);
+  if (p.count > maxCount) {
+    return `Шарику тесно между кольцами. Оставьте не больше ${maxCount} колец или уменьшите шарик. В расширенных настройках можно сделать стенки тоньше или раздвинуть кольца.`;
   }
   if (p.inner * Math.sin(p.gap * Math.PI / 360) <= contact) {
-    return 'Шарик не пройдёт через проём. Увеличьте угол или уменьшите шарик.';
+    return 'Шарик не пройдёт через проём. Сделайте выход шире или уменьшите радиус шарика.';
   }
   if (Math.hypot(p.x, p.y) + (p.balls > 1 ? p.radius : 0) + contact >= p.inner) {
-    return 'Начальная позиция должна оставлять шарики внутри первого кольца.';
+    return 'Точка старта слишком близко к стенке. Сдвиньте её к центру (X = 0, Y = 0) или увеличьте первое кольцо.';
   }
   return null;
 }

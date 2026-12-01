@@ -23,6 +23,7 @@ const unitEn: Record<string, string> = {
 
 const groupEn: Record<string, string> = {
   'Кольца': 'Rings',
+  'Кольца и проход': 'Rings & Escape',
   'Вращение': 'Rotation',
   'Шарики': 'Balls',
   'Движение': 'Motion',
@@ -204,6 +205,17 @@ const labelEn: Record<string, string> = {
 };
 
 const presetFieldOverrides: Record<string, Record<string, string>> = {
+  'ring-escape': {
+    gap: 'Exit width',
+    inner: 'First ring radius',
+    outer: 'Last ring radius',
+    thickness: 'Wall thickness',
+    outcome: 'Ring after escape',
+    spinProfile: 'Which rings spin faster',
+    spinRatio: 'How many times faster',
+    offset: 'Offset between exits',
+    gy: 'Up / down gravity',
+  },
   'particle-fans': {
     x: 'Spawn center X',
     y: 'Spawn center Y',
@@ -272,6 +284,18 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
 };
 
 const hintEn: Record<string, string> = {
+  'Больше колец — больше препятствий и меньше места между стенками.': 'More rings mean more obstacles and less room between walls.',
+  'Чем шире вырез в каждом кольце, тем проще шарику проскочить.': 'A wider opening in each ring makes it easier for the ball to escape.',
+  'Чем больше первое кольцо, тем больше места на старте и тем теснее остальным кольцам.': 'A larger first ring gives the ball more room at the start but packs the rings closer together.',
+  'Увеличьте, чтобы раздвинуть кольца. При одном кольце размер задаёт «Радиус первого кольца».': 'Increase this to space the rings out. For a single ring, use First ring radius instead.',
+  'Тонкие стенки оставляют шарику больше места для прохода.': 'Thinner walls leave more room for the ball to pass.',
+  'Кольцо меняется только после выхода через проём. От сплошной стенки шарик отскакивает.': 'The ring only changes after the ball escapes through its opening. The ball bounces off solid walls.',
+  'Выше 0 — по часовой стрелке, ниже 0 — против. При 0 кольца могут вращаться из-за перепада или разброса в расширенных настройках.': 'Above zero spins clockwise; below zero spins counterclockwise. At zero, the advanced speed shift or spread may still rotate the rings.',
+  'Задаёт разницу между кольцами у центра и у края до добавления перепада или разброса.': 'Sets how the inner and outer rings differ before any speed shift or spread is added.',
+  '2× — быстрый край вращается вдвое быстрее медленного, если не добавлен перепад скорости.': 'At 2×, the faster side spins twice as fast unless a speed shift is added.',
+  'При 0° выходы на старте выстроены в линию. Чем больше сдвиг, тем заметнее спираль.': 'At 0°, the exits start in a line. A larger offset makes the spiral more pronounced.',
+  'Крупному шарику нужны более широкие выходы и больше места между кольцами.': 'A larger ball needs wider exits and more room between rings.',
+  'Выше 0 шарик тянет вниз, ниже 0 — вверх. При 0 вертикального притяжения нет.': 'Above zero pulls the ball down; below zero pulls it up. Zero turns off vertical gravity.',
   'Радиус расстановки вокруг центра старта.': 'Placement radius around the spawn center.',
   'Ноль — луч до границы арены.': 'Zero extends the ray to the arena boundary.',
   'При слежении скорость поворота ограничивает подстройку к движению шарика.': 'In heading mode, turn speed limits how fast the fan aligns with ball motion.',
@@ -639,7 +663,9 @@ export const uiText = {
     variationScopeAria: 'Что менять при рандомизации',
     scopes: { all: 'Все параметры', physics: 'Физика', visual: 'Внешний вид', colors: 'Палитра', trajectory: 'Траектория' },
     levelAria: 'Режим настроек',
-    levels: { simple: 'Лёгкий', expert: 'Инженерный' },
+    levels: { simple: 'Основные', expert: 'Расширенные' },
+    currentMaximum: (max: number) => `Максимум при текущих размерах: ${max}`,
+    changeNotApplied: 'Изменение не применено.',
     sectionAria: 'Раздел настроек',
     sections: {
       reset: { label: 'Физика', note: 'Правки физики запускают сцену с начала.' },
@@ -745,7 +771,9 @@ export const uiText = {
     variationScopeAria: 'What to randomize',
     scopes: { all: 'All parameters', physics: 'Physics', visual: 'Appearance', colors: 'Palette', trajectory: 'Trajectory' },
     levelAria: 'Settings mode',
-    levels: { simple: 'Simple', expert: 'Expert' },
+    levels: { simple: 'Basic', expert: 'Advanced' },
+    currentMaximum: (max: number) => `Maximum with current sizes: ${max}`,
+    changeNotApplied: 'Change not applied.',
     sectionAria: 'Settings section',
     sections: {
       reset: { label: 'Physics', note: 'Physics edits restart the scene from the beginning.' },
@@ -838,6 +866,11 @@ export function translatePreset(id: string, fallback: { name: string; descriptio
   return lang === 'en' ? (presetEn[id] ?? fallback) : fallback;
 }
 
+const ringEscapeOptionsEn: Record<string, Record<string, string>> = {
+  outcome: { shrink: 'Shrink and remove', remove: 'Remove immediately', keep: 'Keep' },
+  spinProfile: { uniform: 'Same pace', innerFast: 'Closer to the center', outerFast: 'Closer to the edge' },
+};
+
 export function translateField(presetId: string, key: string, field: Field, lang: Lang) {
   if (lang === 'ru') return field;
   const label = presetFieldOverrides[presetId]?.[key] ?? labelEn[key] ?? field.label;
@@ -848,7 +881,7 @@ export function translateField(presetId: string, key: string, field: Field, lang
     return { ...field, label, group, hint, unit };
   }
   if (field.kind === 'choice') {
-    const map = optionEn[key] ?? {};
+    const map = (presetId === 'ring-escape' ? ringEscapeOptionsEn[key] : undefined) ?? optionEn[key] ?? {};
     const options = Object.fromEntries(Object.entries(field.options).map(([k, v]) => [k, map[k] ?? v]));
     return { ...field, label, group, hint, options };
   }
@@ -857,8 +890,8 @@ export function translateField(presetId: string, key: string, field: Field, lang
 
 const staticMessages: Record<string, string> = {
   'Внешний радиус должен быть больше внутреннего.': 'Outer radius must be greater than inner radius.',
-  'Шарик не пройдёт через проём. Увеличьте угол или уменьшите шарик.': 'The ball cannot fit through the gap. Increase the gap or shrink the ball.',
-  'Начальная позиция должна оставлять шарики внутри первого кольца.': 'Initial position must keep balls inside the first ring.',
+  'Шарик не пройдёт через проём. Сделайте выход шире или уменьшите радиус шарика.': 'The ball cannot fit through the opening. Widen the exit or reduce the ball radius.',
+  'Точка старта слишком близко к стенке. Сдвиньте её к центру (X = 0, Y = 0) или увеличьте первое кольцо.': 'The starting point is too close to the wall. Move it towards the center (X = 0, Y = 0) or make the first ring larger.',
   'Начальные позиции должны помещаться в арене с учётом разброса и радиуса шариков.': 'Initial positions must fit inside the arena including spread and ball radius.',
   'Стартовые позиции слишком близко. Увеличьте разброс или уменьшите размер либо количество шариков.': 'Spawn positions are too close. Increase spread or reduce ball size or count.',
   'Луч должен быть длиннее радиуса шарика хотя бы на 5 ед.': 'Ray length must exceed ball radius by at least 5 units.',
@@ -893,8 +926,8 @@ export function translateMessage(message: string, lang: Lang, presetId?: string,
     const translated = entry && presetId ? translateField(presetId, entry[0], entry[1], lang).label : m[1];
     return `Check parameter “${translated}”.`;
   }
-  m = /^Шарику тесно между кольцами: нужен шаг от (\S+) ед\. Уменьшите число колец, радиус шарика или толщину дуги либо разнесите кольца\.$/.exec(message);
-  if (m) return `Ball is too tight between rings: step of at least ${m[1]} units needed. Reduce ring count, ball radius, or thickness, or spread rings apart.`;
+  m = /^Шарику тесно между кольцами\. Оставьте не больше (\d+) колец/.exec(message);
+  if (m) return `The ball needs more room between rings. Use no more than ${m[1]} rings or make the ball smaller. In advanced settings, you can make the walls thinner or space the rings out.`;
   m = /^Дуги движутся слишком быстро \(предел (\d+) ед\.\/с у края\)\. Уменьшите вращение, орбиту или пульсацию\.$/.exec(message);
   if (m) return `Arcs move too fast (limit ${m[1]} units/s at the rim). Reduce spin, orbit speed, or pulse.`;
   m = /^Слишком много сегментов: кольца × сегменты не больше (\d+)\.$/.exec(message);
