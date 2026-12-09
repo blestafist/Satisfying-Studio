@@ -2,11 +2,10 @@ import { schema, validate } from '../presets/ring-escape/schema.ts';
 import type { RingParameters } from '../presets/ring-escape/schema.ts';
 import { createWorld } from '../presets/ring-escape/physics.ts';
 import { drawRingEscape } from '../presets/ring-escape/render.ts';
+import { drawNeonRings } from '../presets/ring-escape/render-neon.ts';
 import { schema as fanSchema, validate as validateFans } from '../presets/particle-fans/schema.ts';
 import { createWorld as createFans } from '../presets/particle-fans/physics.ts';
 import { drawParticleFans } from '../presets/particle-fans/render.ts';
-import { schema as neonSchema } from '../presets/neon-rings/schema.ts';
-import { drawNeonRings } from '../presets/neon-rings/render.ts';
 import { schema as trapSchema, validate as validateTraps } from '../presets/rotating-traps/schema.ts';
 import { createWorld as createTraps } from '../presets/rotating-traps/physics.ts';
 import { drawRotatingTraps } from '../presets/rotating-traps/render.ts';
@@ -34,7 +33,7 @@ import { drawChainSpawner } from '../presets/chain-spawner/render.ts';
 import { definePreset } from './preset.ts';
 import type { Run } from './preset.ts';
 
-function createRingRun(params: RingParameters, seed: number, draw: typeof drawRingEscape): Run {
+function createRingRun(params: RingParameters, seed: number): Run {
   const world = createWorld(params, seed);
   return {
     get tick() { return world.tick; },
@@ -43,17 +42,18 @@ function createRingRun(params: RingParameters, seed: number, draw: typeof drawRi
     step: world.step,
     drainEvents: world.drainEvents,
     draw(ctx, visual, frameTick = world.tick, background) {
+      const draw = visual.style === 'neon' ? drawNeonRings : drawRingEscape;
       draw(ctx, world, params, visual, frameTick, background);
     },
   };
 }
 
 export const presets = [definePreset(schema, {
-  id: 'ring-escape', version: 1,
+  id: 'ring-escape', version: 2,
   name: 'Побег из колец',
   description: 'Шарик ищет выход из спирали вращающихся дуг.',
   statusLabel: 'Колец пройдено', passSound: true, validate,
-  create: (params, seed) => createRingRun(params, seed, drawRingEscape),
+  create: createRingRun,
 }), definePreset(fanSchema, {
   id: 'particle-fans', version: 2,
   name: 'Частицы и веера',
@@ -74,12 +74,6 @@ export const presets = [definePreset(schema, {
       draw(ctx, visual, frameTick, background) { drawParticleFans(ctx, world, params, visual, frameTick, background); },
     };
   },
-}), definePreset(neonSchema, {
-  id: 'neon-rings', version: 1,
-  name: 'Неоновые кольца',
-  description: 'Светящиеся дуги переливаются, а шарик рисует шлейф.',
-  statusLabel: 'Колец пройдено', passSound: true, validate,
-  create: (params, seed) => createRingRun(params, seed, drawNeonRings),
 }), definePreset(trapSchema, {
   id: 'rotating-traps', version: 1,
   name: 'Вращающиеся ловушки',

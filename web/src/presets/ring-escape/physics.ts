@@ -1,7 +1,7 @@
 import { STEP } from '../../simulation/clock.ts';
 import type { SimEvent } from '../../simulation/preset.ts';
 import { seededRandom } from '../../simulation/seed.ts';
-import { contactRadius, PASS_MARGIN } from './schema.ts';
+import { contactRadius, PASS_MARGIN, ringLayout } from './schema.ts';
 import type { RingParameters } from './schema.ts';
 
 export const TAU = Math.PI * 2;
@@ -48,6 +48,7 @@ export function collide(ball: Point & { vx: number; vy: number }, ring: Pick<Rin
 export function createWorld(p: RingParameters, seed: number) {
   const random = seededRandom(seed);
   const spread = seededRandom(seed ^ 0x9e3779b9);
+  const layout = ringLayout(p);
   const rings: Ring[] = Array.from({ length: p.count }, (_, i) => {
     const fraction = i / Math.max(1, p.count - 1);
     const scale = p.spinProfile === 'innerFast' ? p.spinRatio ** -fraction
@@ -55,13 +56,13 @@ export function createWorld(p: RingParameters, seed: number) {
       : 1;
     const jitter = p.spinProfile === 'uniform' ? (spread() * 2 - 1) * p.spread : 0;
     return {
-      radius: p.inner + (p.outer - p.inner) * fraction,
+      radius: p.inner + layout.pitch * i,
       angle: (p.phase + p.offset * i) * DEG,
       speed: (p.spin * scale + p.spinDelta * fraction + jitter) * DEG * (p.direction === 'alternate' && i % 2 ? -1 : 1),
       cleared: false, removedAt: null,
     };
   });
-  const thickness = contactRadius(p);
+  const thickness = contactRadius({ radius: p.radius, thickness: layout.thickness });
   const exitRadii = rings.map((ring, i) => {
     const fullExit = ring.radius + thickness;
     const next = rings[i + 1];
@@ -89,7 +90,7 @@ export function createWorld(p: RingParameters, seed: number) {
   const dt = STEP / substeps;
   const damping = Math.exp(-p.drag * dt);
   const events: SimEvent[] = [];
-  const world = { rings, balls, tick: 0, cleared: 0, finished: false, step, drainEvents: () => events.splice(0) };
+  const world = { rings, balls, wallWidth: layout.thickness, tick: 0, cleared: 0, finished: false, step, drainEvents: () => events.splice(0) };
 
   function step() {
     if (world.finished) return;

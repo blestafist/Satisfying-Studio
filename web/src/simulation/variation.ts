@@ -24,6 +24,7 @@ export function vary(preset: Preset, params: Parameters, locked: ReadonlySet<str
         const [low, high] = field.vary;
         next[key] = quantize(low + random() * (high - low), field);
       } else if (field.kind === 'choice') {
+        if (field.vary === false) continue;
         const choices = Object.keys(field.options);
         next[key] = choices[Math.floor(random() * choices.length)]!;
       } else if (field.kind === 'color') {

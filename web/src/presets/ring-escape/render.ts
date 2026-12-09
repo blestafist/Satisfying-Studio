@@ -44,7 +44,7 @@ export function drawRingEscape(ctx: CanvasRenderingContext2D, world: ReturnType<
   ctx.fillRect(-367, -367, 734, 734);
 
   ctx.lineCap = 'round';
-  ctx.lineWidth = physics.thickness;
+  ctx.lineWidth = world.wallWidth;
   for (const [i, ring] of world.rings.entries()) {
     const arc = visibleArc(ring, physics, frameTick);
     if (!arc) continue;

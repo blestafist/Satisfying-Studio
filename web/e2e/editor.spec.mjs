@@ -79,24 +79,38 @@ for (const width of [1280, 360]) {
 
     await expect(inspector.getByRole('radio', { name: 'Основные' })).toBeChecked();
     await expect(inspector.getByRole('combobox', { name: 'Кольцо после прохода' })).toHaveValue('remove');
-    await expect(countSlider).toHaveAttribute('max', '30');
-    await expect(inspector.getByText('Максимум при текущих размерах: 30')).toBeVisible();
+    await expect(countSlider).toHaveAttribute('max', '31');
+    await expect(inspector.getByText('Максимум при текущих размерах: 31')).toBeVisible();
     await expect(thickness).not.toBeVisible();
 
     await set(radius, '4');
     await expect(radius).toHaveValue('3');
-    await expect(radius).toHaveAccessibleDescription(/не больше 27/);
+    await expect(radius).toHaveAccessibleDescription(/не больше 25/);
     await expect(inspector.getByRole('alert')).toBeVisible();
-    await set(count, '27');
+    await set(count, '25');
     await set(radius, '4');
     await expect(radius).toHaveValue('4');
-    await expect(countSlider).toHaveAttribute('max', '27');
+    await expect(countSlider).toHaveAttribute('max', '25');
     await expect(inspector.getByRole('alert')).toHaveCount(0);
 
     await inspector.getByRole('radio', { name: 'Расширенные' }).check();
     await set(thickness, '7');
-    await expect(countSlider).toHaveAttribute('max', '30');
-    await expect(inspector.getByText('Максимум при текущих размерах: 30')).toBeVisible();
+    const layout = inspector.getByRole('radiogroup', { name: 'Расстановка колец' });
+    const dense = layout.getByRole('radio', { name: 'Плотный' });
+    const spaced = layout.getByRole('radio', { name: 'Обычный' });
+    const canvas = page.locator('.scene-frame');
+    const frame = () => canvas.evaluate((el) => el.toDataURL());
+    const initial = await frame();
+    await expect(dense).toBeChecked();
+    await dense.focus();
+    await dense.press('ArrowRight');
+    await expect(spaced).toBeChecked();
+    await expect(count).toHaveValue('25');
+    await expect(countSlider).toHaveAttribute('max', '32');
+    expect(await frame()).not.toBe(initial);
+    await spaced.press('ArrowLeft');
+    await expect(dense).toBeChecked();
+    expect(await frame()).toBe(initial);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
@@ -235,11 +249,19 @@ test('downloads a real H.265 MP4 when the browser supports HEVC encoding', async
   expect(Number(format.duration)).toBe(1);
 });
 
-test('exports Neon Rings with lighting at the verified H.264 profile', async ({ page }) => {
+test('exports Ring Escape with live neon lighting at the verified H.264 profile', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByText('Неоновые кольца', { exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Неоновые кольца' })).toBeVisible();
+  await expect(page.getByText('Неоновые кольца', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Один шаг' }).click();
+  const time = await page.locator('.telemetry').textContent();
+  const canvas = page.locator('.scene-frame');
+  const initial = await canvas.evaluate((el) => el.toDataURL());
+  await page.getByRole('radio', { name: 'Внешний вид' }).check();
+  await page.getByRole('radiogroup', { name: 'Оформление колец' }).getByRole('radio', { name: 'Неон' }).check();
+  await expect(page.getByRole('combobox', { name: 'Неоновая палитра' })).toBeVisible();
+  await expect(page.locator('.telemetry')).toHaveText(time);
+  expect(await canvas.evaluate((el) => el.toDataURL())).not.toBe(initial);
   await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox', { name: 'Длительность, с' }).fill('2');
@@ -247,7 +269,7 @@ test('exports Neon Rings with lighting at the verified H.264 profile', async ({ 
   const downloaded = page.waitForEvent('download');
   await dialog.getByRole('link', { name: 'Скачать MP4' }).click();
   const mp4 = await downloaded;
-  expect(mp4.suggestedFilename()).toBe('neon-rings-42017.mp4');
+  expect(mp4.suggestedFilename()).toBe('ring-escape-42017.mp4');
   const { streams, format } = JSON.parse(execFileSync('ffprobe', [
     '-v', 'error', '-count_frames', '-show_format', '-show_streams', '-of', 'json', await mp4.path(),
   ], { encoding: 'utf8' }));
