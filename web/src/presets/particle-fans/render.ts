@@ -8,12 +8,12 @@ import type { createWorld } from './physics.ts';
 import type { FanParameters } from './schema.ts';
 
 const palettes: Record<string, readonly string[]> = {
-  prism: ['#ff82b7', '#65e3ff', '#e0adff', '#ffe17e', '#72ffba', '#8eaeff', '#ffa371', '#d5f77f'],
+  prism: ['#55dff5', '#ff727d', '#f7d86a', '#9eed87', '#be9dff', '#ffab67', '#5f95ff', '#ff91d1'],
   candy: ['#fc76df', '#8be1ff', '#ff9c84', '#a2ffa7', '#cb99ff', '#ffc3d9', '#fff0af', '#48a5ff'],
   solar: ['#ff915e', '#71ffe6', '#ff7d96', '#fdeb91', '#5fc8ff', '#c8ffa2', '#cf9cff', '#ffbf85'],
 };
 
-export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: FanParameters, visual: Parameters, frameTick: number, background?: BackgroundImage | null) {
+export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: FanParameters, visual: Parameters, frameTick?: number, background?: BackgroundImage | null) {
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
   const { arenaRadius: r, radius } = physics;
@@ -21,6 +21,8 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
   const glow = Number(visual.glow), opacity = Number(visual.opacity), lineWidth = Number(visual.lineWidth);
   const trailFade = Number(visual.trailFade), sparks = Number(visual.sparks);
   const sparkLife = Number(visual.sparkLife), sparkSpeed = Number(visual.sparkSpeed);
+  // Preview and PNG hold a clean final frame; video supplies its own tick so effects can fade out.
+  const effectTick = frameTick ?? (world.result ? Infinity : world.tick);
 
   ctx.save();
   ctx.resetTransform();
@@ -30,32 +32,10 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
   ctx.translate(width / 2, height / 2);
   ctx.scale(scale, scale);
 
-  const haze = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.55);
-  haze.addColorStop(0, 'rgba(94,138,222,.15)');
-  haze.addColorStop(0.64, 'rgba(86,91,193,.1)');
-  haze.addColorStop(1, 'rgba(86,91,193,0)');
-  ctx.fillStyle = haze;
-  ctx.fillRect(-r * 1.55, -r * 1.55, r * 3.1, r * 3.1);
-
-  ctx.beginPath();
-  ctx.arc(0, 0, r - 9, 0, TAU);
-  ctx.moveTo(r + 14, 0);
-  ctx.arc(0, 0, r + 14, 0, TAU, true);
-  ctx.fillStyle = '#a1a7ff0a';
-  ctx.fill();
-  ctx.beginPath();
-  for (let i = 0; i < 72; i++) {
-    const a = i * TAU / 72, x = Math.cos(a), y = Math.sin(a);
-    ctx.moveTo((r + 7) * x, (r + 7) * y);
-    ctx.lineTo((r + (i % 6 === 0 ? 16 : 10)) * x, (r + (i % 6 === 0 ? 16 : 10)) * y);
-  }
-  ctx.strokeStyle = '#b9bbff55';
-  ctx.lineWidth = 1;
-  ctx.stroke();
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, TAU);
-  ctx.strokeStyle = '#b9bbff80';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#a2b3cd98';
+  ctx.lineWidth = 2;
   ctx.stroke();
 
   ctx.globalCompositeOperation = visual.blend === 'add' ? 'lighter' : 'source-over';
@@ -66,7 +46,7 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
     ctx.strokeStyle = color;
     for (let i = ball.trail.length - 1; i > 0 && trailFade > 0; i -= 2) {
       const to = ball.trail[i]!, from = ball.trail[Math.max(0, i - 2)]!;
-      const fade = 1 - Math.max(0, frameTick - to.tick) * STEP / trailFade;
+      const fade = 1 - Math.max(0, effectTick - to.tick) * STEP / trailFade;
       if (fade <= 0) break;
       ctx.globalAlpha = 0.28 * fade ** 2;
       ctx.lineWidth = radius * (0.25 + 0.65 * fade);
@@ -77,10 +57,10 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
     }
 
     ctx.beginPath();
-    for (const ray of ball.rays) {
-      if (ray.hit) continue;
+    for (const thread of ball.threads) {
+      if (thread.cut) continue;
       ctx.moveTo(ball.x, ball.y);
-      ctx.lineTo(ball.x + ray.dx * ray.length, ball.y + ray.dy * ray.length);
+      ctx.lineTo(thread.anchor.x, thread.anchor.y);
     }
     if (glow > 0) {
       ctx.globalAlpha = 0.16 * opacity;
@@ -91,19 +71,32 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
     ctx.lineWidth = lineWidth;
     ctx.stroke();
 
-    for (const [i, ray] of ball.rays.entries()) {
-      const hit = ray.hit;
-      if (!hit || frameTick < hit.tick) continue;
-      const age = (frameTick - hit.tick) * STEP;
-      if (age < 0.16) {
-        ctx.globalAlpha = opacity * 0.45 * (1 - age / 0.16) ** 2;
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    const anchorRadius = 1.8 + lineWidth * 0.55;
+    for (const { anchor, cut } of ball.threads) {
+      if (cut) continue;
+      ctx.moveTo(anchor.x + anchorRadius, anchor.y);
+      ctx.arc(anchor.x, anchor.y, anchorRadius, 0, TAU);
+    }
+    ctx.fill();
+
+    for (const [i, { anchor, cut }] of ball.threads.entries()) {
+      if (!cut || effectTick < cut.tick) continue;
+      const age = (effectTick - cut.tick) * STEP;
+      if (age < 0.18) {
+        const reach = 0.96 * (1 - age / 0.18) ** 2;
+        ctx.globalAlpha = opacity * Math.sqrt(reach);
         ctx.beginPath();
-        ctx.moveTo(hit.fromX, hit.fromY);
-        ctx.lineTo(hit.toX, hit.toY);
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x + (cut.x - ball.x) * reach, ball.y + (cut.y - ball.y) * reach);
+        ctx.moveTo(anchor.x, anchor.y);
+        ctx.lineTo(anchor.x + (cut.x - anchor.x) * reach, anchor.y + (cut.y - anchor.y) * reach);
         ctx.stroke();
       }
       if (age >= sparkLife || sparks <= 0 || sparkBudget <= 0) continue;
-      const random = seededRandom(hit.tick ^ ((ball.id * 16 + i + 1) * 0x9e3779b9));
+      const random = seededRandom(cut.tick ^ ((ball.id * physics.threads + i + 1) * 0x9e3779b9));
       const fade = 1 - age / sparkLife;
       ctx.globalAlpha = 0.8 * fade ** 2;
       ctx.fillStyle = color;
@@ -111,7 +104,7 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
         const a = random() * TAU, speed = sparkSpeed * (0.3 + random() * 0.7);
         const d = 2 + speed * age * (0.5 + 0.5 * fade);
         ctx.beginPath();
-        ctx.arc(hit.x + Math.cos(a) * d, hit.y + Math.sin(a) * d, (0.7 + random() * 2) * fade, 0, TAU);
+        ctx.arc(cut.x + Math.cos(a) * d, cut.y + Math.sin(a) * d, (0.7 + random() * 2) * fade, 0, TAU);
         ctx.fill();
       }
     }
@@ -136,10 +129,9 @@ export function drawParticleFans(ctx: CanvasRenderingContext2D, world: ReturnTyp
     ctx.arc(ball.x, ball.y, radius, 0, TAU);
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = '#fffaf1';
-    ctx.beginPath();
-    ctx.arc(ball.x - radius * 0.19, ball.y - radius * 0.22, radius * 0.43, 0, TAU);
-    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#0a0d16';
+    ctx.stroke();
   }
   ctx.restore();
 }

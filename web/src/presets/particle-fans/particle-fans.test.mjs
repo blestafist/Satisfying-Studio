@@ -9,33 +9,43 @@ import { drawParticleFans } from './render.ts';
 
 const preset = presets.find((entry) => entry.id === 'particle-fans');
 const base = defaults(preset.schema);
-const stationary = { ...base, balls: 2, rays: 1, speed: 0, spin: 0, length: 0 };
-const place = (ball, x, y, angle, vx = 0, vy = 0) => Object.assign(ball, { x, y, angle, vx, vy });
+const stationary = { ...base, balls: 2, threads: 1, speed: 0 };
+const r = base.arenaRadius;
+const place = (ball, x, y, vx = 0, vy = 0) => Object.assign(ball, { x, y, vx, vy });
+const pin = (ball, index, x, y) => { ball.threads[index].anchor = { x, y }; };
 
-test('a ball ignores its own ray and ray–ray intersections do not extinguish either ray', () => {
+test('a ball ignores its own threads and crossing threads do not cut one another', () => {
   const world = createWorld(stationary, 1);
   const [left, right] = world.balls;
-  place(left, -40, 0, 0);
-  place(right, 40, -40, Math.PI / 2);
+  place(left, -80, 0);
+  place(right, 0, -70);
+  pin(left, 0, r, 0);
+  pin(right, 0, 0, r);
   for (let i = 0; i < 120; i++) world.step();
-  assert.equal(left.rays[0].hit, null);
-  assert.equal(right.rays[0].hit, null);
+  assert.equal(left.threads[0].cut, null);
+  assert.equal(right.threads[0].cut, null);
   assert.equal(world.remaining, 2);
 });
 
-test('foreign contact extinguishes only the contacted ray and losing the last ray eliminates its owner', () => {
-  const world = createWorld({ ...stationary, rays: 2, aperture: 90 }, 1);
+test('a touch cuts only the contacted thread and losing the last one eliminates its owner', () => {
+  const world = createWorld({ ...stationary, threads: 2 }, 1);
   const [left, right] = world.balls;
-  place(left, -80, 0, Math.PI / 4);
-  place(right, 20, 0, 0);
+  place(left, -80, 0);
+  place(right, 20, 0);
+  pin(left, 0, r, 0);
+  pin(left, 1, -80, Math.sqrt(r ** 2 - 80 ** 2));
+  pin(right, 0, r, 0);
+  pin(right, 1, 0, r);
   world.step();
-  assert.equal(left.rays[0].hit.tick, 1);
-  assert.equal(left.rays[1].hit, null);
+  const cut = left.threads[0].cut;
+  assert.equal(cut.tick, 1);
+  assert.ok(Math.hypot(cut.x - 20, cut.y) < 1e-9);
+  assert.equal(left.threads[1].cut, null);
   assert.equal(left.eliminatedAt, null);
-  place(right, -80, 80, 0);
+  place(right, -80, 80);
   world.step();
-  assert.equal(left.rays[0].hit.tick, 1);
-  assert.equal(left.rays[1].hit.tick, 2);
+  assert.equal(left.threads[0].cut.tick, 1);
+  assert.equal(left.threads[1].cut.tick, 2);
   assert.equal(left.eliminatedAt, 2);
   assert.equal(world.remaining, 1);
   assert.deepEqual(world.result, { kind: 'winner', ballId: right.id });
@@ -43,12 +53,14 @@ test('foreign contact extinguishes only the contacted ray and losing the last ra
   assert.equal(world.tick, 2);
 });
 
-test('last rays hit on different substeps still eliminate both owners on the same tick', () => {
+test('last threads cut on different substeps still eliminate both owners on the same tick', () => {
   for (const reverse of [false, true]) {
-    const world = createWorld({ ...stationary, radius: 4, spin: 180, direction: 'counterclockwise' }, 1);
+    const world = createWorld({ ...stationary, radius: 4, speed: 1200 }, 1);
     const [left, right] = world.balls;
-    place(left, -230, 0, 0);
-    place(right, 230, 0, Math.PI + 0.018);
+    place(left, -80, 0);
+    place(right, 80, -5, 0, 1200);
+    pin(left, 0, r, 0);
+    pin(right, 0, -r, 0);
     if (reverse) world.balls.reverse();
     world.step();
     assert.deepEqual(world.balls.map((ball) => ball.eliminatedAt), [1, 1]);
@@ -57,46 +69,53 @@ test('last rays hit on different substeps still eliminate both owners on the sam
   }
 });
 
-test('detects fast linear and rotational crossings between base-tick endpoints', () => {
+test('detects both a fast visitor crossing a thread and a thread sweeping past a stationary visitor', () => {
   const fast = { ...stationary, radius: 4, speed: 1200 };
   assert.equal(preset.validate(fast), null);
-  const world = createWorld(fast, 1);
-  place(world.balls[0], -40, 0, 0);
-  place(world.balls[1], 40, -5, Math.PI / 2, 0, 1200);
-  world.step();
-  assert.ok(Math.abs(world.balls[1].y - 5) < 1e-9);
-  assert.equal(world.balls[0].rays[0].hit.tick, 1);
-
-  const rotating = { ...stationary, radius: 4, spin: 180, direction: 'clockwise' };
-  assert.equal(preset.validate(rotating), null);
-  const spin = createWorld(rotating, 1);
-  place(spin.balls[0], -240, 0, -Math.PI / 240);
-  place(spin.balls[1], 240, 0, 0);
-  spin.step();
-  assert.equal(spin.balls[0].rays[0].hit.tick, 1);
-  assert.deepEqual(spin.result, { kind: 'winner', ballId: 1 });
+  for (const ownerMoves of [false, true]) {
+    const world = createWorld(fast, 1);
+    const [owner, visitor] = world.balls;
+    place(owner, -90, ownerMoves ? -5 : 0, 0, ownerMoves ? 1200 : 0);
+    place(visitor, -78, ownerMoves ? 0 : -5, 0, ownerMoves ? 0 : 1200);
+    pin(owner, 0, r, 0);
+    pin(visitor, 0, 0, r);
+    world.step();
+    assert.ok(Math.abs((ownerMoves ? owner : visitor).y - 5) < 1e-9);
+    assert.equal(owner.threads[0].cut.tick, 1);
+    assert.deepEqual(world.result, { kind: 'winner', ballId: visitor.id });
+  }
 });
 
-test('rays respect their length cap, balls reflect inside the arena without mutual collisions', () => {
-  const world = createWorld({ ...stationary, length: 50, speed: 1200 }, 1);
-  const [left, right] = world.balls;
+test('thread ends stay pinned after a bounce and a bounce does not add a thread', () => {
+  const world = createWorld({ ...stationary, speed: 1200 }, 1);
+  const [right, left] = world.balls;
   const wall = base.arenaRadius - base.radius;
-  place(left, wall - 2, 0, Math.PI, 1200);
-  place(right, wall - 90, 0, Math.PI);
+  place(right, wall - 2, 0, 1200);
+  place(left, -80, 0);
+  pin(right, 0, 0, r);
+  pin(left, 0, -r, 0);
+  const before = structuredClone(world.balls.map((ball) => ball.threads));
   world.step();
-  assert.equal(left.rays[0].hit, null);
-  assert.equal(left.rays[0].length, 50);
-  assert.equal(left.vx, -1200);
-  assert.ok(Math.hypot(left.x, left.y) <= wall);
-  place(left, -5, 0, Math.PI, 1200);
-  place(right, 5, 0, 0, -1200);
-  world.step();
-  assert.equal(left.vx, 1200);
   assert.equal(right.vx, -1200);
+  assert.notEqual(right.x, wall - 2);
+  assert.ok(Math.hypot(right.x, right.y) <= wall);
+  assert.deepEqual(world.balls.map((ball) => ball.threads), before);
+});
+
+test('a thread cannot be cut beyond its owner end', () => {
+  const world = createWorld(stationary, 1);
+  const [right, left] = world.balls;
+  place(right, 0, 0);
+  place(left, -30, 0);
+  pin(right, 0, r, 0);
+  pin(left, 0, -r, 0);
+  world.step();
+  assert.equal(right.threads[0].cut, null);
+  assert.equal(left.threads[0].cut, null);
 });
 
 test('registry reports live status and an exact timeout without advancing past the round', () => {
-  const run = preset.create({ ...stationary, length: 20, roundSeconds: 1 }, 1);
+  const run = preset.create({ ...stationary, roundSeconds: 1 }, 1);
   assert.equal(run.resultLabel, undefined);
   assert.equal(run.finished, false);
   assert.deepEqual(run.status, [2, 2]);
@@ -109,12 +128,12 @@ test('registry reports live status and an exact timeout without advancing past t
   const winner = preset.create(base, 42017);
   while (!winner.finished) winner.step();
   assert.match(winner.resultLabel, /Победил шарик №\d+/);
-  assert.deepEqual(winner.status, [1, 6]);
+  assert.deepEqual(winner.status, [1, base.balls]);
 });
 
 test('fixed ticks are deterministic across frame rates, reset and live visual changes', () => {
   const snapshot = (world) => structuredClone({ tick: world.tick, balls: world.balls, result: world.result });
-  const visual = { ...base, palette: 'candy', sparks: 0, lineWidth: 5, trailFade: 0, blend: 'normal', glow: 0 };
+  const visual = { ...base, palette: 'candy', sparks: 0, lineWidth: 5, trailFade: 0.65, blend: 'add', glow: 0 };
   const snapshots = [30, 60, 120].map((fps) => {
     const p = fps === 60 ? visual : base;
     const world = createWorld(p, 42017);
@@ -127,45 +146,54 @@ test('fixed ticks are deterministic across frame rates, reset and live visual ch
   assert.deepEqual(snapshot(createWorld(base, 42017)), snapshot(createWorld(base, 42017)));
   assert.notDeepEqual(snapshot(createWorld(base, 1)), snapshot(createWorld(base, 2)));
 
-  const world = createWorld(base, 42017);
-  while (!world.result) world.step();
-  const before = snapshot(world);
-  function render(params, tick) {
+  function render(world, params, tick) {
     const ops = [];
-    const gradient = { addColorStop(...args) { ops.push(['addColorStop', ...args]); } };
-    const ctx = new Proxy({ canvas: { width: 720, height: 1280 }, createRadialGradient: () => gradient }, {
+    const ctx = new Proxy({ canvas: { width: 720, height: 1280 } }, {
       get: (object, key) => object[key] ?? ((...args) => ops.push([key, ...args])),
-      set: (object, key, value) => { ops.push([key, value === gradient ? 'gradient' : value]); return true; },
+      set: (object, key, value) => { ops.push([key, value]); return true; },
     });
     drawParticleFans(ctx, world, base, params, tick);
     return ops;
   }
-  const frame = render(base, world.tick);
-  assert.deepEqual(frame, render(base, world.tick));
-  assert.notDeepEqual(frame, render(visual, world.tick));
-  assert.notDeepEqual(frame, render(base, world.tick + TICKS_PER_SECOND * 2));
+  const world = createWorld(base, 42017);
+  const threadEnds = () => world.balls.flatMap((ball) => ball.threads.map(({ anchor }) => ['lineTo', anchor.x, anchor.y]));
+  const pinned = threadEnds();
+  for (const target of [0, TICKS_PER_SECOND]) {
+    while (world.tick < target) world.step();
+    assert.deepEqual(render(world, base, world.tick).filter(([op]) => op === 'lineTo'), pinned);
+  }
+  while (!world.result) world.step();
+  const before = snapshot(world);
+  const frame = render(world, base, world.tick);
+  assert.deepEqual(frame, render(world, base, world.tick));
+  assert.notDeepEqual(frame, render(world, visual, world.tick));
+  const settled = render(world, base, world.tick + TICKS_PER_SECOND * 2);
+  assert.notDeepEqual(frame, settled);
+  assert.deepEqual(render(world, base), settled);
   assert.deepEqual(snapshot(world), before);
 });
 
-test('validated defaults start separated, reveal ray losses across seeds and settle before or at timeout', () => {
+test('validated defaults show the fans before any cuts and reach a winner across seeds', () => {
   assert.equal(preset.validate(base), null);
   assert.ok(preset.validate({ ...base, x: 180 }));
   assert.ok(preset.validate({ ...base, spread: 25, radius: 20 }));
-  assert.ok(preset.validate({ ...base, length: 5 }));
-  assert.ok(preset.validate({ ...base, spin: Infinity }));
+  assert.ok(preset.validate({ ...base, anchorSpread: 100 }));
+  assert.ok(preset.validate({ ...base, speed: Infinity }));
   for (const seed of [42017, 0, 1, 2, 7, 123, 4294967295]) {
     const world = createWorld(base, seed);
     for (const [i, ball] of world.balls.entries()) {
       assert.ok(Math.hypot(ball.x, ball.y) <= base.arenaRadius - base.radius);
       for (const other of world.balls.slice(i + 1)) assert.ok(Math.hypot(ball.x - other.x, ball.y - other.y) >= 2 * base.radius + 4);
-      for (const ray of ball.rays) {
-        assert.ok(Math.abs(Math.hypot(ball.x + ray.dx * ray.length, ball.y + ray.dy * ray.length) - base.arenaRadius) < 1e-9);
+      for (const { anchor } of ball.threads) {
+        assert.ok(Math.abs(Math.hypot(anchor.x, anchor.y) - r) < 1e-9);
       }
     }
     for (let i = 0; i < TICKS_PER_SECOND; i++) world.step();
-    assert.equal(world.remaining, base.balls, `seed ${seed} lost a fan in the first second`);
-    for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) world.step();
-    assert.ok(world.balls.some((ball) => ball.rays.some((ray) => ray.hit)), `seed ${seed} had no contact by four seconds`);
+    const hasCuts = () => world.balls.some((ball) => ball.threads.some((thread) => thread.cut));
+    assert.equal(hasCuts(), false, `seed ${seed} saw a cut in the first second`);
+    while (world.tick < 4 * TICKS_PER_SECOND && !world.result) world.step();
+    assert.ok(hasCuts(), `seed ${seed} had no cut by four seconds`);
+    assert.equal(world.remaining, base.balls, `seed ${seed} lost a fan before four seconds`);
     while (!world.result && world.tick < base.roundSeconds * TICKS_PER_SECOND) world.step();
     assert.equal(world.result?.kind, 'winner', `seed ${seed} did not reach a winner by the limit`);
   }

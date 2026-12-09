@@ -272,7 +272,7 @@ test('switches with the keyboard, restores each draft, and exports the active pr
   await expect(fans).toBeChecked();
   await expect(page.getByRole('heading', { name: 'Частицы и веера' })).toBeVisible();
   await expect(seed).toHaveValue('42017');
-  await expect(page.locator('.telemetry')).toContainText('Шариков в раунде: 6 / 6');
+  await expect(page.locator('.telemetry')).toContainText('Шариков в раунде: 3 / 3');
 
   const canvas = page.locator('.scene-frame');
   const firstFrame = await canvas.evaluate((element) => element.toDataURL());

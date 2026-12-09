@@ -4,15 +4,14 @@ import { SPAWN_ANGLE_JITTER, SPAWN_MIN_RADIUS, schema } from './schema.ts';
 import type { FanParameters } from './schema.ts';
 
 export const TAU = Math.PI * 2;
-const DEG = Math.PI / 180;
 const TRAIL_INTERVAL = 2;
 const TRAIL_LIMIT = Math.ceil(schema.trailFade.max * TICKS_PER_SECOND / TRAIL_INTERVAL) + 1;
 
 type Point = { x: number; y: number };
-type RayHit = Point & { tick: number; fromX: number; fromY: number; toX: number; toY: number };
-type Ray = { offset: number; dx: number; dy: number; length: number; hit: RayHit | null };
+type Cut = Point & { tick: number };
+type Thread = { anchor: Readonly<Point>; cut: Cut | null };
 type Ball = Point & {
-  id: number; vx: number; vy: number; angle: number; rays: Ray[]; eliminatedAt: number | null;
+  id: number; vx: number; vy: number; threads: Thread[]; eliminatedAt: number | null;
   trail: (Point & { tick: number })[];
 };
 export type RoundResult = { kind: 'winner'; ballId: number } | { kind: 'draw' } | { kind: 'timeout' };
@@ -20,45 +19,32 @@ export type RoundResult = { kind: 'winner'; ballId: number } | { kind: 'draw' } 
 export function createWorld(p: FanParameters, seed: number) {
   const random = seededRandom(seed);
   const phase = random() * TAU;
+  const sweep = phase < Math.PI ? 1 : -1;
   const sector = TAU / p.balls;
-  const aperture = p.aperture * DEG;
-  const turn = p.spin * DEG;
+  const anchorWidth = sector * p.anchorSpread / 100;
   const radius = p.radius;
   const arenaRadius = p.arenaRadius;
   const wall = arenaRadius - radius;
-  const maxLength = p.length || 2 * arenaRadius;
   const limitTick = p.roundSeconds * TICKS_PER_SECOND;
-  // shortcut: bounded half-radius samples catch fast crossings, not exact grazing; use swept contacts if precision needs increase.
-  const substeps = Math.max(1, Math.ceil((2 * p.speed + Math.min(maxLength, 2 * arenaRadius) * turn) * STEP / (radius * 0.5)));
+  // Only the owner end of the segment moves. Relative travel is bounded by the two ball speeds.
+  const substeps = Math.max(1, Math.ceil(2 * p.speed * STEP / (radius * 0.5)));
   const dt = STEP / substeps;
   const balls: Ball[] = Array.from({ length: p.balls }, (_, id) => {
-    const radial = phase + (id + (random() * 2 - 1) * SPAWN_ANGLE_JITTER) * sector;
+    const center = phase + id * sector;
+    const radial = center + (random() * 2 - 1) * SPAWN_ANGLE_JITTER * sector;
     const distance = p.spread * (SPAWN_MIN_RADIUS + (1 - SPAWN_MIN_RADIUS) * random());
-    const heading = radial + (id % 2 ? -1 : 1) * (0.55 + 1.2 * random());
+    // Send the balls around the arena in the same direction at first, rather than into a pile-up at the center.
+    const heading = radial + Math.PI + sweep * (0.85 + 0.8 * random());
     const x = p.x + Math.cos(radial) * distance;
     const y = p.y + Math.sin(radial) * distance;
-    const outward = radial + (random() - 0.5) * 0.2;
-    const angle = p.direction === 'heading' ? heading : outward;
-    const rays = Array.from({ length: p.rays }, (_, i) => ({
-      offset: p.rays === 1 ? 0 : aperture * (i / (p.aperture === 360 ? p.rays : p.rays - 1) - 0.5),
-      dx: 0, dy: 0, length: 0, hit: null,
-    }));
-    return { id, x, y, vx: p.speed * Math.cos(heading), vy: p.speed * Math.sin(heading), angle, rays, eliminatedAt: null, trail: [{ x, y, tick: 0 }] };
+    const threads = Array.from({ length: p.threads }, (_, i) => {
+      const angle = center + (p.threads === 1 ? 0 : anchorWidth * (i / (p.threads - 1) - 0.5));
+      return { anchor: { x: arenaRadius * Math.cos(angle), y: arenaRadius * Math.sin(angle) }, cut: null };
+    });
+    return { id, x, y, vx: p.speed * Math.cos(heading), vy: p.speed * Math.sin(heading), threads, eliminatedAt: null, trail: [{ x, y, tick: 0 }] };
   });
   const world = { balls, tick: 0, remaining: balls.length, result: null as RoundResult | null, step };
-  const pending = new Map<Ray, RayHit>();
-  for (const ball of balls) updateRays(ball);
-
-  function updateRays(ball: Ball) {
-    for (const ray of ball.rays) {
-      if (ray.hit) continue;
-      ray.dx = Math.cos(ball.angle + ray.offset);
-      ray.dy = Math.sin(ball.angle + ray.offset);
-      const projection = ball.x * ray.dx + ball.y * ray.dy;
-      const edge = Math.sqrt(projection ** 2 + arenaRadius ** 2 - ball.x ** 2 - ball.y ** 2) - projection;
-      ray.length = Math.min(maxLength, edge);
-    }
-  }
+  const pending = new Map<Thread, Cut>();
 
   function move(ball: Ball) {
     ball.x += ball.vx * dt;
@@ -74,33 +60,23 @@ export function createWorld(p: FanParameters, seed: number) {
         ball.vy -= 2 * outward * ny;
       }
     }
-    if (p.direction === 'heading') {
-      if (ball.vx || ball.vy) {
-        const diff = Math.atan2(ball.vy, ball.vx) - ball.angle;
-        const shortest = Math.atan2(Math.sin(diff), Math.cos(diff));
-        ball.angle += Math.max(-turn * dt, Math.min(turn * dt, shortest));
-      }
-    } else {
-      const sign = p.direction === 'counterclockwise' || (p.direction === 'alternate' && ball.id % 2) ? -1 : 1;
-      ball.angle += sign * turn * dt;
-    }
-    updateRays(ball);
   }
 
-  function markHits(tick: number) {
+  function markCuts(tick: number) {
     for (const owner of balls) {
       if (owner.eliminatedAt !== null) continue;
-      for (const ray of owner.rays) {
-        if (ray.hit || pending.has(ray)) continue;
+      for (const thread of owner.threads) {
+        if (thread.cut || pending.has(thread)) continue;
+        const dx = thread.anchor.x - owner.x, dy = thread.anchor.y - owner.y;
+        const lengthSquared = dx * dx + dy * dy;
         for (const visitor of balls) {
           if (visitor === owner || visitor.eliminatedAt !== null) continue;
           const x = visitor.x - owner.x, y = visitor.y - owner.y;
-          const along = Math.max(0, Math.min(ray.length, x * ray.dx + y * ray.dy));
-          const dx = ray.dx * along, dy = ray.dy * along;
-          if ((x - dx) ** 2 + (y - dy) ** 2 > radius ** 2) continue;
+          const along = Math.max(0, Math.min(1, (x * dx + y * dy) / lengthSquared));
+          const cutX = dx * along, cutY = dy * along;
+          if ((x - cutX) ** 2 + (y - cutY) ** 2 > radius ** 2) continue;
           // Record the first contact only. The owner remains an attacker through the last substep.
-          pending.set(ray, { tick, x: owner.x + dx, y: owner.y + dy, fromX: owner.x, fromY: owner.y,
-            toX: owner.x + ray.dx * ray.length, toY: owner.y + ray.dy * ray.length });
+          pending.set(thread, { tick, x: owner.x + cutX, y: owner.y + cutY });
           break;
         }
       }
@@ -110,18 +86,15 @@ export function createWorld(p: FanParameters, seed: number) {
   function step() {
     if (world.result) return;
     const tick = ++world.tick;
-    if (tick === 1) {
-      for (const ball of balls) updateRays(ball);
-      markHits(tick);
-    }
+    if (tick === 1) markCuts(tick);
     for (let i = 0; i < substeps; i++) {
       for (const ball of balls) if (ball.eliminatedAt === null) move(ball);
-      markHits(tick);
+      markCuts(tick);
     }
     if (pending.size) {
-      for (const [ray, hit] of pending) ray.hit = hit;
+      for (const [thread, cut] of pending) thread.cut = cut;
       for (const ball of balls) {
-        if (ball.eliminatedAt === null && ball.rays.every((ray) => ray.hit)) {
+        if (ball.eliminatedAt === null && ball.threads.every((thread) => thread.cut)) {
           ball.eliminatedAt = tick;
           world.remaining--;
         }

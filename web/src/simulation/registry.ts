@@ -55,9 +55,9 @@ export const presets = [definePreset(schema, {
   statusLabel: 'Колец пройдено', passSound: true, validate,
   create: (params, seed) => createRingRun(params, seed, drawRingEscape),
 }), definePreset(fanSchema, {
-  id: 'particle-fans', version: 1,
+  id: 'particle-fans', version: 2,
   name: 'Частицы и веера',
-  description: 'Цветные веера гаснут луч за лучом, когда их пересекают чужие шарики.',
+  description: 'Шарики тянут нити, закреплённые на ободе, и перерезают чужие. Без нитей шарик выбывает.',
   statusLabel: 'Шариков в раунде', validate: validateFans,
   create(params, seed) {
     const world = createFans(params, seed);
@@ -71,7 +71,7 @@ export const presets = [definePreset(schema, {
         if (world.result?.kind === 'timeout') return 'Лимит времени: победитель не определён.';
       },
       step: world.step,
-      draw(ctx, visual, frameTick = world.tick, background) { drawParticleFans(ctx, world, params, visual, frameTick, background); },
+      draw(ctx, visual, frameTick, background) { drawParticleFans(ctx, world, params, visual, frameTick, background); },
     };
   },
 }), definePreset(neonSchema, {
