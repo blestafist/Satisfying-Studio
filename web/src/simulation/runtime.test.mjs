@@ -76,20 +76,36 @@ test('maximum-speed microsteps prevent tunneling at minimum thickness', () => {
 });
 
 test('accepts touching walls and reserves one unit past the opening for the ball center', () => {
-  const cfg = { ...base, count: 9, inner: 106, outer: 174 };
-  assert.equal(preset.schema.count.maxFor(base), 30);
+  const cfg = { ...base, count: 9, inner: 106, outer: 170 };
+  assert.equal(preset.schema.count.maxFor(base), 31);
   assert.equal(preset.schema.count.maxFor(cfg), cfg.count);
-  assert.equal(preset.validate(cfg), null); // Step 8.5 = 3 + 9 / 2 + 1
-  assert.match(preset.validate({ ...cfg, outer: 173 }), /Шарику тесно между кольцами/);
+  assert.equal(preset.validate(cfg), null); // Step = wall width = 8; contact radius + margin = 3 + 4 + 1.
+  assert.match(preset.validate({ ...cfg, outer: 169 }), /Шарику тесно между кольцами/);
   assert.match(preset.validate({ ...base, count: 32 }), /Шарику тесно между кольцами/);
-  assert.equal(preset.schema.count.maxFor({ ...base, radius: 4 }), 27);
-  assert.match(preset.validate({ ...base, radius: 4 }), /не больше 27 колец/);
+  assert.equal(preset.schema.count.maxFor({ ...base, radius: 4 }), 25);
+  assert.match(preset.validate({ ...base, radius: 4 }), /не больше 25 колец/);
+  assert.equal(preset.validate({ ...base, radius: 4, layout: 'spaced' }), null);
+});
+
+test('switches between touching and separated walls without changing the ring count or openings', () => {
+  for (const settings of [base, { ...base, count: 8, thickness: 2, radius: 8 }]) {
+    const dense = createWorld(settings, 42017);
+    const spaced = createWorld({ ...settings, layout: 'spaced' }, 42017);
+    assert.equal(dense.rings.length, spaced.rings.length);
+    for (let i = 1; i < dense.rings.length; i++) {
+      assert.equal(dense.rings[i].angle, spaced.rings[i].angle);
+      assert.ok(Math.abs(dense.rings[i].radius - dense.rings[i - 1].radius - dense.wallWidth) < 1e-9);
+      assert.ok(spaced.rings[i].radius - spaced.rings[i - 1].radius > spaced.wallWidth);
+    }
+    assert.ok(dense.rings.at(-1).radius <= settings.outer);
+    assert.equal(spaced.rings.at(-1).radius, settings.outer);
+  }
 });
 
 test('clears an open ring and bounces off the next solid wall in tight and spaced layouts', () => {
   const cfg = { ...straight, count: 5, inner: 124, boost: 0 };
-  for (const outer of [160, 302]) {
-    const params = { ...cfg, outer };
+  for (const layout of ['dense', 'spaced']) {
+    const params = { ...cfg, layout, outer: layout === 'dense' ? 160 : 302 };
     assert.equal(preset.validate(params), null);
     const world = createWorld(params, 17);
     const ball = world.balls[0];
@@ -143,17 +159,18 @@ test('interpolates ring speeds smoothly from inner to outer via spinDelta', () =
   assert.deepEqual(gentle.rings.map((ring) => Math.round(ring.speed * 180 / Math.PI)), [40, 20, 10]);
 });
 
-test('default scene reveals several rings without clearing the whole spiral immediately', () => {
-  assert.equal(preset.validate(base), null);
-  assert.ok((base.outer - base.inner) / (base.count - 1) <= base.thickness);
-  for (const seed of [42017, 1, 2, 123, 4294967295]) {
-    const world = createWorld(base, seed);
-    for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) world.step();
-    assert.ok(world.cleared > 0 && world.cleared < base.count, `seed ${seed} cleared ${world.cleared} rings`);
+test('default layouts reveal the spiral and reach the finish across fixed seeds', () => {
+  for (const layout of ['dense', 'spaced']) {
+    const params = { ...base, layout };
+    assert.equal(preset.validate(params), null);
+    for (const seed of [42017, 1, 2, 123, 4294967295]) {
+      const world = createWorld(params, seed);
+      for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) world.step();
+      assert.ok(world.cleared > 0 && world.cleared < base.count, `${layout}/${seed} cleared ${world.cleared} rings`);
+      while (world.tick < 30 * TICKS_PER_SECOND && !world.finished) world.step();
+      assert.ok(world.finished, `${layout}/${seed} did not finish`);
+    }
   }
-  const world = createWorld(base, 42017);
-  for (let i = 0; i < 30 * TICKS_PER_SECOND && !world.finished; i++) world.step();
-  assert.ok(world.finished);
 });
 
 test('validation and deterministic randomization preserve locks and live-only scope', () => {
@@ -225,9 +242,8 @@ test('dynamic field visibility hides inactive controls across presets', () => {
   const isShown = (p, values, key) => !p.schema[key].visible || p.schema[key].visible(values);
   const byId = (id) => presets.find((item) => item.id === id);
 
-  // ring-escape and neon-rings share physics rules
-  for (const id of ['ring-escape', 'neon-rings']) {
-    const p = byId(id);
+  {
+    const p = byId('ring-escape');
     const d = { ...defaults(p.schema), spinProfile: 'uniform' };
     assert.equal(isShown(p, d, 'spinRatio'), false);
     assert.equal(isShown(p, d, 'spread'), true);
@@ -238,13 +254,14 @@ test('dynamic field visibility hides inactive controls across presets', () => {
     assert.equal(isShown(p, { ...d, count: 1 }, 'direction'), false);
     assert.equal(isShown(p, { ...d, spin: 0 }, 'spinProfile'), false);
     assert.equal(isShown(p, { ...d, spin: 0, spinDelta: 0, spread: 0 }, 'direction'), false);
+    assert.equal(isShown(p, d, 'neonGlow'), false);
+    const neon = { ...d, style: 'neon' };
+    assert.equal(isShown(p, neon, 'neonGlow'), true);
+    assert.equal(isShown(p, neon, 'palette'), false);
+    assert.equal(isShown(p, { ...neon, bloom: 0 }, 'glowLayers'), false);
+    assert.equal(isShown(p, { ...neon, neonGlow: 0, bloom: 0 }, 'glowRadius'), false);
+    assert.equal(isShown(p, { ...neon, trail: 0 }, 'trailOpacity'), false);
   }
-
-  const neon = byId('neon-rings');
-  const neonBase = defaults(neon.schema);
-  assert.equal(isShown(neon, { ...neonBase, bloom: 0 }, 'glowLayers'), false);
-  assert.equal(isShown(neon, { ...neonBase, glow: 0, bloom: 0 }, 'glowRadius'), false);
-  assert.equal(isShown(neon, { ...neonBase, trail: 0 }, 'trailOpacity'), false);
 
   const mult = byId('ball-multiplier');
   const multBase = defaults(mult.schema);

@@ -2,20 +2,20 @@ import { fillBackground } from '../../media/background.ts';
 import type { BackgroundImage } from '../../media/background.ts';
 import { TICKS_PER_SECOND } from '../../simulation/clock.ts';
 import type { Parameters } from '../../simulation/preset.ts';
-import { TAU } from '../ring-escape/physics.ts';
-import type { createWorld } from '../ring-escape/physics.ts';
-import { visibleArc } from '../ring-escape/render.ts';
-import type { RingParameters } from '../ring-escape/schema.ts';
-import { palettes, schema } from './schema.ts';
+import { TAU } from './physics.ts';
+import type { createWorld } from './physics.ts';
+import { visibleArc } from './render.ts';
+import type { RingParameters, schema } from './schema.ts';
+import { palettes } from './neon-style.ts';
 
 export function drawNeonRings(ctx: CanvasRenderingContext2D, world: ReturnType<typeof createWorld>, physics: RingParameters, params: Parameters, frameTick: number, background?: BackgroundImage | null) {
   const visual = params as Parameters<typeof schema>;
   const { width, height } = ctx.canvas;
   const scale = Math.min(width, height) / 680;
-  const palette = palettes[visual.palette as keyof typeof palettes] ?? palettes.ion;
+  const palette = palettes[visual.neonPalette as keyof typeof palettes] ?? palettes.ion;
   const [inner, middle, outer] = palette.hues;
   const shift = frameTick / TICKS_PER_SECOND * visual.hueSpeed;
-  const glow = visual.glow / 100;
+  const glow = visual.neonGlow / 100;
   const bloom = visual.bloom / 100;
   const trailOpacity = visual.trailOpacity / 100;
 
@@ -31,7 +31,7 @@ export function drawNeonRings(ctx: CanvasRenderingContext2D, world: ReturnType<t
     if (!arc) continue;
     const position = 2 * i / Math.max(1, world.rings.length - 1);
     const hue = shift + (position <= 1 ? inner + (middle - inner) * position : middle + (outer - middle) * (position - 1));
-    const coreWidth = physics.thickness * 0.7;
+    const coreWidth = world.wallWidth;
 
     ctx.beginPath();
     ctx.arc(0, 0, arc.radius, arc.start, arc.end);

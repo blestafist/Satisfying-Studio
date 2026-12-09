@@ -68,9 +68,11 @@ function InspectorField({ field, value, locked, change, toggleLock, limit, error
   const t = uiText[useLang()];
   const hasBgTools = Boolean(onBackgroundFile && onBackgroundClear && onBackgroundDim);
   const hasBgImage = hasBgTools && Boolean(backgroundImage);
+  const segments = field.kind === 'choice' && field.segments;
   return <div className="parameter">
     <div className="parameter-heading">
-      <label id={`${id}-label`} htmlFor={id}>{field.label}{field.kind === 'number' && field.unit && <small> · {field.unit}</small>}</label>
+      {segments ? <span className="parameter-label" id={`${id}-label`}>{field.label}</span>
+        : <label id={`${id}-label`} htmlFor={id}>{field.label}{field.kind === 'number' && field.unit && <small> · {field.unit}</small>}</label>}
       <div className="parameter-actions">
         <button type="button" className="icon-button" aria-label={t.lockAria(field.label)} title={t.lockTitle(locked)}
           aria-pressed={locked} onClick={toggleLock}><Icon name={locked ? 'lock' : 'unlock'} /></button>
@@ -82,9 +84,16 @@ function InspectorField({ field, value, locked, change, toggleLock, limit, error
     {field.hint && <p className="parameter-hint" id={hintId}>{field.hint}</p>}
     {field.kind === 'number' && limit !== undefined && <p className="parameter-limit" id={rangeId}>{t.currentMaximum(limit)}</p>}
     {field.kind === 'number' && <NumberControl id={id} description={description} max={limit ?? field.max} field={field} value={Number(value)} change={change} />}
-    {field.kind === 'choice' && <select id={id} aria-describedby={description} value={value} onChange={(e) => change(e.target.value)}>
-      {Object.entries(field.options).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
-    </select>}
+    {field.kind === 'choice' && (segments
+      ? <div id={id} className="connected" tabIndex={-1} role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={description}>
+        {Object.entries(field.options).map(([key, label]) => <label key={key} className="button tonal inspector-section">
+          <input type="radio" name={id} checked={value === key} onChange={() => change(key)} />
+          {value === key && <Icon name="check" />} {label}
+        </label>)}
+      </div>
+      : <select id={id} aria-describedby={description} value={value} onChange={(e) => change(e.target.value)}>
+        {Object.entries(field.options).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+      </select>)}
     {field.kind === 'color' && (hasBgImage && backgroundImage ? <>
       <div className="sound-row">
         <span className="sound-file" title={backgroundImage.name}>{backgroundImage.name}</span>

@@ -111,7 +111,7 @@
 .parameter { border-radius: var(--md-shape-small); background: var(--md-sys-color-surface-container-low); padding: .1rem .65rem .5rem; }
 .parameter:last-child { border-radius: var(--md-shape-small) var(--md-shape-small) var(--md-shape-large) var(--md-shape-large); }
 .parameter-heading, .numeric, .color-control { display: flex; gap: .5rem; justify-content: space-between; align-items: center; }
-.parameter-heading label { font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
+.parameter-heading :is(label, .parameter-label) { font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
 .parameter-heading small { color: var(--md-sys-color-on-surface-variant); font-weight: 500; }
 .parameter-actions { display: flex; flex: none; }
 .parameter-actions .icon { width: 1.125rem; height: 1.125rem; }

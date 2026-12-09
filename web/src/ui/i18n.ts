@@ -57,7 +57,7 @@ const groupEn: Record<string, string> = {
 };
 
 const labelEn: Record<string, string> = {
-  // Ring Escape & Neon Rings
+  // Ring Escape
   count: 'Ring count',
   gap: 'Gap width',
   inner: 'Inner radius',
@@ -89,7 +89,9 @@ const labelEn: Record<string, string> = {
   ballColor: 'Ball color',
   trail: 'Trail length',
   glow: 'Glow',
-  // Neon Rings
+  // Neon lighting
+  neonPalette: 'Neon palette',
+  neonGlow: 'Halo strength',
   hueSpeed: 'Hue shift',
   glowRadius: 'Glow radius',
   bloom: 'Soft bloom',
@@ -205,9 +207,11 @@ const labelEn: Record<string, string> = {
 
 const presetFieldOverrides: Record<string, Record<string, string>> = {
   'ring-escape': {
+    layout: 'Ring spacing',
+    style: 'Ring style',
     gap: 'Exit width',
     inner: 'First ring radius',
-    outer: 'Last ring radius',
+    outer: 'Outer radius limit',
     thickness: 'Wall thickness',
     outcome: 'Ring after escape',
     spinProfile: 'Which rings spin faster',
@@ -220,10 +224,6 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
     y: 'Spawn center Y',
     spread: 'Position spread',
     speed: 'Ball speed',
-  },
-  'neon-rings': {
-    palette: 'Ring palette',
-    glow: 'Halo strength',
   },
   'rotating-traps': {
     count: 'Trap count',
@@ -282,10 +282,12 @@ const presetFieldOverrides: Record<string, Record<string, string>> = {
 
 const hintEn: Record<string, string> = {
   'Больше колец — больше препятствий и меньше места между стенками.': 'More rings mean more obstacles and less room between walls.',
+  'В плотном режиме стенки соприкасаются, в обычном между ними есть зазор. Выходы остаются в обоих режимах.': 'Walls touch in Dense mode and leave space between them in Spaced mode. Both layouts keep the exits.',
+  'Меняет цвет и свечение, не перезапуская сцену.': 'Changes color and lighting without restarting the scene.',
   'Чем шире вырез в каждом кольце, тем проще шарику проскочить.': 'A wider opening in each ring makes it easier for the ball to escape.',
   'Чем больше первое кольцо, тем больше места на старте и тем теснее остальным кольцам.': 'A larger first ring gives the ball more room at the start but packs the rings closer together.',
-  'Увеличьте, чтобы раздвинуть кольца. При одном кольце размер задаёт «Радиус первого кольца».': 'Increase this to space the rings out. For a single ring, use First ring radius instead.',
-  'Тонкие стенки оставляют шарику больше места для прохода.': 'Thinner walls leave more room for the ball to pass.',
+  'В обычном режиме задаёт радиус последнего кольца. В плотном кольца могут занимать меньше места, чтобы их стенки соприкасались.': 'Sets the last ring radius in Spaced mode. In Dense mode, the rings may take up less space so their walls can touch.',
+  'Фактическая толщина подстраивается: в плотном режиме стенки смыкаются, в обычном остаётся зазор.': 'The actual wall thickness adjusts to keep the walls touching or spaced apart.',
   'Кольцо меняется только после выхода через проём. От сплошной стенки шарик отскакивает.': 'The ring only changes after the ball escapes through its opening. The ball bounces off solid walls.',
   'Выше 0 — по часовой стрелке, ниже 0 — против. При 0 кольца могут вращаться из-за перепада или разброса в расширенных настройках.': 'Above zero spins clockwise; below zero spins counterclockwise. At zero, the advanced speed shift or spread may still rotate the rings.',
   'Задаёт разницу между кольцами у центра и у края до добавления перепада или разброса.': 'Sets how the inner and outer rings differ before any speed shift or spread is added.',
@@ -590,11 +592,6 @@ const presetEn: Record<string, { name: string; description: string; statusLabel:
     description: 'Balls drag threads pinned to the rim and cut their rivals’ threads. No threads, no ball.',
     statusLabel: 'Balls remaining',
   },
-  'neon-rings': {
-    name: 'Neon Rings',
-    description: 'Glowing arcs shift hues while the ball leaves a luminous trail.',
-    statusLabel: 'Rings cleared',
-  },
   'rotating-traps': {
     name: 'Rotating Traps',
     description: 'Balls weave through gaps in orbiting C-shaped arcs.',
@@ -861,6 +858,9 @@ export function translatePreset(id: string, fallback: { name: string; descriptio
 }
 
 const ringEscapeOptionsEn: Record<string, Record<string, string>> = {
+  layout: { dense: 'Dense', spaced: 'Spaced' },
+  style: { classic: 'Classic', neon: 'Neon' },
+  neonPalette: optionEn.palette!,
   outcome: { shrink: 'Shrink and remove', remove: 'Remove immediately', keep: 'Keep' },
   spinProfile: { uniform: 'Same pace', innerFast: 'Closer to the center', outerFast: 'Closer to the edge' },
 };
@@ -920,7 +920,7 @@ export function translateMessage(message: string, lang: Lang, presetId?: string,
     return `Check parameter “${translated}”.`;
   }
   m = /^Шарику тесно между кольцами\. Оставьте не больше (\d+) колец/.exec(message);
-  if (m) return `The ball needs more room between rings. Use no more than ${m[1]} rings or make the ball smaller. In advanced settings, you can make the walls thinner or space the rings out.`;
+  if (m) return `The ball needs more room between rings. Use no more than ${m[1]} rings, make the ball smaller, or increase the outer radius limit.`;
   m = /^Дуги движутся слишком быстро \(предел (\d+) ед\.\/с у края\)\. Уменьшите вращение, орбиту или пульсацию\.$/.exec(message);
   if (m) return `Arcs move too fast (limit ${m[1]} units/s at the rim). Reduce spin, orbit speed, or pulse.`;
   m = /^Слишком много сегментов: кольца × сегменты не больше (\d+)\.$/.exec(message);
