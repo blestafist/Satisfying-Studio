@@ -156,6 +156,25 @@
 .export-format .button, .export-mode .button { flex: 1; }
 .export-format .button { padding-inline: .55rem; }
 .export-copy, .export-duration, .export-progress { margin-block: .65rem; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
+.export-frame {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(4rem, 34%); gap: .55rem .75rem; padding: .75rem;
+  border-radius: var(--md-shape-large); background: var(--md-sys-color-surface-container);
+}
+.export-frame-fields, .export-field { display: grid; gap: .35rem; min-width: 0; }
+.export-field { font-size: .8125rem; font-weight: 650; color: var(--md-sys-color-on-surface-variant); }
+.export-field :is(input, select) { width: 100%; min-width: 0; min-height: 2.75rem; font-variant-numeric: tabular-nums; }
+.export-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; }
+.export-frame-preview {
+  display: grid; place-items: center; padding: .25rem; min-width: 0;
+  border-radius: var(--md-shape-medium); background: var(--md-sys-color-surface-container-lowest);
+}
+.export-frame-preview canvas { display: block; max-width: 100%; height: auto; outline: 1px solid var(--md-sys-color-outline-variant); }
+.export-frame-hint { grid-column: 1 / -1; font-size: .8125rem; color: var(--md-sys-color-on-surface-variant); }
+.export-frame-hint.invalid {
+  padding: .35rem .5rem; border-radius: var(--md-shape-small);
+  color: var(--md-sys-color-on-error-container); background: var(--md-sys-color-error-container);
+}
+.export-quality { margin-top: .65rem; }
 .export-duration { display: flex; align-items: center; gap: .75rem; }
 .export-duration input { width: 5rem; }
 .export-progress-label { display: flex; justify-content: space-between; gap: .5rem; }
@@ -202,6 +221,9 @@
   .scene-frame { width: min(100%, clamp(9rem, 29svh, 19rem)); }
   .sheet, .export-dialog { width: 100%; max-width: 100%; margin: auto 0 0; max-height: 90dvh; border-end-start-radius: 0; border-end-end-radius: 0; }
   .export-dialog { padding: 1rem .85rem max(1rem, env(safe-area-inset-bottom)); }
+  .export-head { grid-template-columns: auto 1fr; justify-items: start; gap: .1rem .65rem; }
+  .export-mark { grid-row: span 2; align-self: center; margin: 0; }
+  .export-dialog h2 { font-size: 1.625rem; }
 }
 @media (max-width: 25rem) {
   .export-button { min-width: 3rem; padding-inline: 0; }
