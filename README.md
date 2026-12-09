@@ -4,6 +4,14 @@
 
 Интерфейс — Material Design 3 Expressive. Go раздаёт приложение и не кодирует видео: обработка и скачивание происходят в браузере.
 
+## Публикация на GitHub Pages
+
+1. В настройках репозитория откройте **Settings → Pages → Build and deployment** и выберите **Source: GitHub Actions**.
+2. После попадания workflow в `main` публикация запускается автоматически при каждом push в `main`. Если Pages включили позже, запустите **Actions → GitHub Pages → Run workflow** на ветке `main`.
+3. Откройте ссылку из успешного деплоя. Для этого репозитория стандартный адрес — **https://blestafist.github.io/Satisfying-Studio/**.
+
+Фронтенд собирается на GitHub и раздаётся по HTTPS без Go, Docker и `/healthz`. Данные проектов остаются в браузере; экспорт MP4 по-прежнему зависит от поддержки кодека в браузере.
+
 ## Запуск в Docker
 
 Нужны Docker Engine / Docker Desktop и Compose v2. Go и Node.js на хосте не нужны.
