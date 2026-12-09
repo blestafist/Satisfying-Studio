@@ -185,6 +185,90 @@ test('exports actual H.264 from the start without changing the preview', async (
   expect(await frame()).toBe(before);
 });
 
+test('exports exact custom video dimensions at light quality and retries unavailable profiles', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addInitScript(() => {
+    const check = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+    VideoEncoder.isConfigSupported = (config) => config.width === 1280
+      ? Promise.resolve({ config, supported: false }) : check(config);
+    const configure = VideoEncoder.prototype.configure;
+    globalThis.videoConfigs = [];
+    VideoEncoder.prototype.configure = function (config) {
+      globalThis.videoConfigs.push({ width: config.width, height: config.height, bitrate: config.bitrate });
+      return configure.call(this, config);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const ratio = dialog.getByRole('combobox', { name: 'Соотношение сторон' });
+  const width = dialog.getByRole('textbox', { name: 'Ширина, px' });
+  const height = dialog.getByRole('textbox', { name: 'Высота, px' });
+  const submit = dialog.getByRole('button', { name: 'Сформировать MP4' });
+  await ratio.selectOption('16:9');
+  await expect(width).toHaveValue('1280');
+  await expect(height).toHaveValue('720');
+  await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText('недоступен H.264');
+  await expect(submit).toBeDisabled();
+  await width.fill('1401');
+  await expect(ratio).toHaveValue('custom');
+  await expect(dialog.getByRole('alert')).toContainText('должны быть чётными');
+  await expect(submit).toBeDisabled();
+  await width.fill('1400');
+  await height.fill('800');
+  await expect(submit).toBeEnabled();
+  await expect(dialog.getByRole('img', { name: 'Первый кадр ролика' })).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Качество видео' }).selectOption('light');
+  await dialog.getByRole('textbox', { name: 'Длительность, с' }).fill('1');
+  await submit.click();
+  const downloadLink = dialog.getByRole('link', { name: 'Скачать MP4' });
+  const downloaded = page.waitForEvent('download');
+  await downloadLink.click();
+  const file = await downloaded;
+  const { streams } = JSON.parse(execFileSync('ffprobe', [
+    '-v', 'error', '-count_frames', '-show_streams', '-of', 'json', await file.path(),
+  ], { encoding: 'utf8' }));
+  expect(streams).toHaveLength(1);
+  expect(streams[0]).toMatchObject({ codec_name: 'h264', width: 1400, height: 800, avg_frame_rate: '30/1', nb_read_frames: '30' });
+  const configs = await page.evaluate(() => globalThis.videoConfigs);
+  expect(configs.length).toBeGreaterThanOrEqual(2); // Support probe and actual export.
+  for (const config of configs) expect(config).toEqual({ width: 1400, height: 800, bitrate: 2_000_000 });
+  const bounds = await downloadLink.evaluate(async (link) => {
+    const video = document.createElement('video');
+    video.muted = true;
+    await new Promise((resolve, reject) => {
+      video.onloadeddata = resolve;
+      video.onerror = () => reject(new Error('Could not decode the exported first frame.'));
+      video.src = link.href;
+    });
+    // Chromium can fire loadeddata before the paused, detached video can be drawn.
+    await new Promise((resolve) => {
+      video.onseeked = resolve;
+      video.currentTime = 0.01; // Still inside frame zero at 30 fps.
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    const { width, height } = canvas;
+    const { data } = ctx.getImageData(0, 0, width, height);
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4] < 100) continue; // Ignore the dark background and compression near it.
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    return { left, right, top, bottom };
+  });
+  // The full 9:16 composition fits in a 450 × 800 area centered in a 1400 × 800 file.
+  expect(bounds.left).toBeGreaterThanOrEqual(475);
+  expect(bounds.right).toBeLessThan(925);
+  expect(bounds.right - bounds.left).toBeGreaterThan(350);
+  expect(bounds.bottom - bounds.top).toBeGreaterThan(350);
+});
+
 test('discloses missing H.264 without offering a mislabeled download', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'VideoEncoder', { value: undefined }));
   await page.goto('/');
