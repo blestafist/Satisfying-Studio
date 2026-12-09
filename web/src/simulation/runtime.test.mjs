@@ -256,7 +256,7 @@ test('dynamic field visibility hides inactive controls across presets', () => {
 
   const fans = byId('particle-fans');
   const fansBase = defaults(fans.schema);
-  assert.equal(isShown(fans, { ...fansBase, rays: 1 }, 'aperture'), false);
+  assert.equal(isShown(fans, { ...fansBase, threads: 1 }, 'anchorSpread'), false);
   assert.equal(isShown(fans, { ...fansBase, sparks: 0 }, 'sparkLife'), false);
 
   const rainbow = byId('rainbow-destruction');

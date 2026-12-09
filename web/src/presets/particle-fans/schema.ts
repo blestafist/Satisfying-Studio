@@ -6,29 +6,25 @@ const arena = 'Арена и раунд', balls = 'Шарики', fan = 'Вее�
 
 export const schema = {
   arenaRadius: number(arena, 'Радиус арены', 284, 150, 310, 1, 'ед.', [260, 302], true, 'Радиус круглой арены, от стенок которой отскакивают шарики.'),
-  roundSeconds: number(arena, 'Лимит времени', 18, 1, 60, 1, 'с', undefined, undefined, 'Через сколько секунд раунд закончится ничьей, если не останется один победитель.'),
-  balls: number(balls, 'Количество шариков', 6, 2, 8, 1, undefined, [4, 7], undefined, 'Количество соревнующихся шариков с веерами лучей.'),
-  radius: number(balls, 'Радиус шарика', 10, 4, 20, 1, 'ед.', [8, 14], true, 'Размер шариков (лучи исчезают при попадании в тело чужого шарика).'),
+  roundSeconds: number(arena, 'Лимит времени', 18, 1, 60, 1, 'с', undefined, undefined, 'Через сколько секунд раунд остановится, если победитель не определился.'),
+  balls: number(balls, 'Количество шариков', 3, 2, 8, 1, undefined, [3, 5], undefined, 'Количество шариков, которые перерезают чужие нити.'),
+  radius: number(balls, 'Радиус шарика', 15, 4, 20, 1, 'ед.', [11, 18], true, 'Размер шарика и радиус, в котором он может перерезать чужую нить.'),
   x: number(balls, 'Центр старта X', 0, -180, 180, 1, 'ед.', undefined, true, 'Горизонтальная координата центра области появления шариков.'),
   y: number(balls, 'Центр старта Y', 0, -180, 180, 1, 'ед.', undefined, true, 'Вертикальная координата центра области появления шариков.'),
-  spread: { ...number(balls, 'Разброс позиций', 200, 25, 285, 1, 'ед.', [165, 215], true), hint: 'Радиус расстановки вокруг центра старта.' },
-  speed: number(balls, 'Скорость шариков', 65, 0, 1200, 1, 'ед./с', [60, 105], true, 'Постоянная скорость движения шариков внутри арены.'),
-  rays: number(fan, 'Лучей на шарик', 12, 1, 16, 1, undefined, [9, 14], undefined, 'Количество лучей в веере у каждого шарика.'),
-  length: { ...number(fan, 'Предел длины луча', 0, 0, 620, 5, 'ед.', undefined, true), hint: 'Ноль — луч до границы арены.' },
-  aperture: { ...number(fan, 'Угол раскрытия', 100, 8, 360, 1, '°', [68, 118], undefined, 'Полный угол раскрытия веера лучей.'), visible: (p: Parameters) => Number(p.rays) > 1 },
-  spin: number(fan, 'Скорость поворота', 42, 0, 180, 1, '°/с', [30, 66], undefined, 'Скорость поворота веера.'),
-  direction: { kind: 'choice', mode: 'reset', group: fan, label: 'Ориентация веера', initial: 'alternate', hint: 'При слежении скорость поворота ограничивает подстройку к движению шарика.',
-    options: { clockwise: 'По часовой стрелке', counterclockwise: 'Против часовой стрелки', alternate: 'Чередовать', heading: 'Плавно по движению' } },
-  palette: { kind: 'choice', mode: 'live', group: light, label: 'Палитра', initial: 'prism', options: { prism: 'Призма', candy: 'Леденцы', solar: 'Солнечный ветер' }, hint: 'Цвета шариков, их лучей и искр.' },
-  background: { kind: 'color', mode: 'live', group: light, label: 'Фон', initial: '#0c0a1d', hint: 'Цвет заливки или собственная фоновая картинка.' },
-  lineWidth: { ...number(light, 'Толщина луча', 1.6, 0.5, 5, 0.1, 'ед.', [1, 2.4], true), mode: 'live', hint: 'Меняет рисунок, не область попадания.' },
-  opacity: { ...number(light, 'Непрозрачность лучей', 0.55, 0.1, 1, 0.05, undefined, [0.4, 0.65], true, 'Прозрачность линий лучей.'), mode: 'live' },
-  blend: { kind: 'choice', mode: 'live', group: light, label: 'Наложение света', initial: 'add', options: { add: 'Аддитивное', normal: 'Обычное' }, advanced: true, hint: 'Аддитивное смешение суммирует свет при наложении лучей.' },
-  glow: { ...number(light, 'Ореол', 8, 0, 20, 1, 'ед.', [4, 12], undefined, 'Ширина мягкого ореола вокруг лучей и шариков.'), mode: 'live' },
-  sparks: { ...number(effects, 'Искр на попадание', 6, 0, 10, 1, undefined, [3, 8], undefined, 'Сколько искр разлетается при сбивании луча.'), mode: 'live' },
+  spread: number(balls, 'Разброс позиций', 166, 25, 285, 1, 'ед.', [145, 190], true, 'Радиус расстановки вокруг центра старта.'),
+  speed: number(balls, 'Скорость шариков', 100, 0, 1200, 1, 'ед./с', [85, 140], true, 'Постоянная скорость движения шариков внутри арены.'),
+  threads: number(fan, 'Нитей на шарик', 8, 1, 16, 1, undefined, [5, 10], undefined, 'Сколько нитей прикреплено к шарику в начале раунда. Без нитей шарик выбывает.'),
+  anchorSpread: { ...number(fan, 'Ширина веера', 85, 10, 95, 1, '%', [70, 95], undefined, 'Какую часть своего сектора обода занимают точки крепления.'), visible: (p: Parameters) => Number(p.threads) > 1 },
+  palette: { kind: 'choice', mode: 'live', group: light, label: 'Палитра', initial: 'prism', options: { prism: 'Призма', candy: 'Леденцы', solar: 'Солнечный ветер' }, hint: 'Цвета шариков, нитей и искр.' },
+  background: { kind: 'color', mode: 'live', group: light, label: 'Фон', initial: '#10151f', hint: 'Цвет заливки или собственная фоновая картинка.' },
+  lineWidth: { ...number(light, 'Толщина нити', 1.8, 0.5, 5, 0.1, 'ед.', [1.4, 2.4], true), mode: 'live', hint: 'Меняет рисунок, не область попадания.' },
+  opacity: { ...number(light, 'Непрозрачность нитей', 0.8, 0.1, 1, 0.05, undefined, [0.6, 0.95], true, 'Прозрачность линий нитей.'), mode: 'live' },
+  blend: { kind: 'choice', mode: 'live', group: light, label: 'Наложение света', initial: 'normal', options: { add: 'Аддитивное', normal: 'Обычное' }, advanced: true, hint: 'Аддитивное смешение суммирует свет при наложении нитей.' },
+  glow: { ...number(light, 'Ореол', 3, 0, 20, 1, 'ед.', [0, 8], undefined, 'Ширина мягкого ореола вокруг нитей и шариков.'), mode: 'live' },
+  sparks: { ...number(effects, 'Искр на разрыв', 5, 0, 10, 1, undefined, [3, 8], undefined, 'Сколько искр разлетается в точке разрыва нити.'), mode: 'live' },
   sparkSpeed: { ...number(effects, 'Скорость частиц', 100, 0, 260, 5, 'ед./с', [70, 155], true, 'Скорость разлёта искр после попадания.'), mode: 'live', visible: (p: Parameters) => Number(p.sparks) > 0 },
-  sparkLife: { ...number(effects, 'Время жизни частиц', 0.55, 0.1, 1.5, 0.05, 'с', [0.25, 0.8], true, 'Через сколько секунд искры полностью гаснут.'), mode: 'live', visible: (p: Parameters) => Number(p.sparks) > 0 },
-  trailFade: { ...number(effects, 'Время затухания следа', 0.55, 0, 1.25, 0.05, 'с', [0.25, 0.85], true, 'Время затухания следа позади движущихся шариков.'), mode: 'live' },
+  sparkLife: { ...number(effects, 'Время жизни частиц', 0.35, 0.1, 1.5, 0.05, 'с', [0.25, 0.8], true, 'Через сколько секунд искры полностью гаснут.'), mode: 'live', visible: (p: Parameters) => Number(p.sparks) > 0 },
+  trailFade: { ...number(effects, 'Время затухания следа', 0, 0, 1.25, 0.05, 'с', [0, 0.45], true, 'Время затухания следа позади движущихся шариков.'), mode: 'live' },
 } satisfies Schema;
 
 export type FanParameters = Parameters<typeof schema>;
@@ -44,6 +40,5 @@ export function validate(p: FanParameters) {
   if (2 * SPAWN_MIN_RADIUS * p.spread * Math.sin((1 - 2 * SPAWN_ANGLE_JITTER) * Math.PI / p.balls) < 2 * p.radius + 4) {
     return 'Стартовые позиции слишком близко. Увеличьте разброс или уменьшите размер либо количество шариков.';
   }
-  if (p.length > 0 && p.length < p.radius + 5) return 'Луч должен быть длиннее радиуса шарика хотя бы на 5 ед.';
   return null;
 }
