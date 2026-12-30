@@ -35,7 +35,11 @@ func TestStudioHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = root.Close() })
-	handler := studioHandler(root)
+	yt, err := newYouTube(t.TempDir(), "yt-dlp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := studioHandler(root, yt)
 
 	for _, tc := range []struct {
 		method, url string

@@ -10,8 +10,9 @@ import (
 	"strings"
 )
 
-func studioHandler(root *os.Root) http.Handler {
+func studioHandler(root *os.Root, yt *youtube) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/youtube/download", yt.download)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if r.Method != http.MethodHead {

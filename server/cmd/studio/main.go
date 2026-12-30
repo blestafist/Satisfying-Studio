@@ -35,9 +35,14 @@ func run() error {
 		return fmt.Errorf("web build at %q has no regular index.html (run npm run build in web)", webDir)
 	}
 
+	yt, err := newYouTube(os.Getenv("STUDIO_CACHE_DIR"), os.Getenv("STUDIO_YTDLP"))
+	if err != nil {
+		return fmt.Errorf("open video cache: %w", err)
+	}
+
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           studioHandler(root),
+		Handler:           studioHandler(root, yt),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
