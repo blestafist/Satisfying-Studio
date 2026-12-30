@@ -39,3 +39,9 @@ export function splitParts(duration: number, count: number, fps: number): VideoP
   }
   return result;
 }
+
+/** Simulation tick for a part's output frame: local time from zero, or the global timeline when continuing. */
+export function frameTick(part: VideoPart, frame: number, fps: number, continueSim: boolean) {
+  const local = Math.floor(frame * TICKS_PER_SECOND / fps);
+  return continueSim ? part.startTick + local : local;
+}

@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createCompositor, paintCover, paintVideoElement } from '../composition/composite';
+import { frameTick, splitParts } from '../composition/parts';
+import type { VideoInfo } from '../composition/video-source';
 import type { BackgroundImage } from '../media/background';
 import { AUTO_TAIL_SECONDS, MAX_VIDEO_SIDE, MIN_VIDEO_SIDE, MP4_CODECS, MP4_PROFILE, VIDEO_BITRATES, VIDEO_SIZE_PRESETS, fitFrame, measureAutoFrames, videoSizeError } from '../media/profile';
 import type { FrameSize, Mp4Codec } from '../media/profile';
@@ -12,6 +15,18 @@ import { uiText, useLang } from '../ui/i18n';
 type Format = Mp4Codec | 'png';
 type DurationMode = 'fixed' | 'auto';
 type Job = { label: string; progress?: number };
+type OutputFile = { file: Blob; name: string };
+
+type DirectoryHandle = {
+  name: string;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<{ createWritable(): Promise<FileSystemWritableFileStream> }>;
+  removeEntry?(name: string): Promise<void>;
+};
+
+function directoryPicker() {
+  const pick = (window as unknown as { showDirectoryPicker?: (options?: { mode?: string }) => Promise<DirectoryHandle> }).showDirectoryPicker;
+  return pick ? () => pick.call(window, { mode: 'readwrite' }) : null;
+}
 
 function Download({ file, filename, label }: { file: Blob; filename: string; label: string }) {
   const [url, setUrl] = useState('');
@@ -47,12 +62,14 @@ function VideoFramePreview({ size, run, params, background, label }: {
   return <canvas ref={canvas} width={width} height={height} role="img" aria-label={label} />;
 }
 
-async function exportPng(run: Run, params: Parameters, background?: BackgroundImage | null) {
+async function toPng(draw: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = MP4_PROFILE.width;
   canvas.height = MP4_PROFILE.height;
   try {
-    drawFrame(canvas, run, params, undefined, background);
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('Не удалось открыть холст Canvas 2D.');
+    draw(ctx);
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob((file) => {
       if (file) resolve(file);
       else reject(new Error('Не удалось сформировать PNG.'));
@@ -60,8 +77,44 @@ async function exportPng(run: Run, params: Parameters, background?: BackgroundIm
   } finally { canvas.width = canvas.height = 0; }
 }
 
-export function ExportDialog({ preset, run, params, seed, backgroundImage, close }: {
-  preset: Preset; run: Run; params: Parameters; seed: number; backgroundImage?: BackgroundImage | null; close: () => void;
+async function compositePng(video: VideoInfo, share: number, time: number, drawBalls: (ctx: CanvasRenderingContext2D) => void) {
+  const element = document.createElement('video');
+  element.muted = true;
+  element.playsInline = true;
+  element.preload = 'auto';
+  element.src = video.url;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      element.onloadeddata = () => resolve();
+      element.onerror = () => reject(new Error('Не удалось прочитать видео.'));
+    });
+    const target = Math.min(Math.max(0, time), Math.max(0, video.duration - 0.05));
+    if (target > 0.001) {
+      await new Promise<void>((resolve, reject) => {
+        element.onseeked = () => resolve();
+        element.onerror = () => reject(new Error('Не удалось перемотать видео.'));
+        element.currentTime = target;
+      });
+    }
+    return await toPng((ctx) => {
+      const compositor = createCompositor();
+      try {
+        compositor.draw(ctx, {
+          width: MP4_PROFILE.width, height: MP4_PROFILE.height, share: share / 100,
+          paintVideo: (target, rect) => paintVideoElement(target, rect, element),
+          drawBalls: (balls) => drawBalls(balls),
+        });
+      } finally { compositor.dispose(); }
+    });
+  } finally {
+    element.removeAttribute('src');
+    element.load();
+  }
+}
+
+export function ExportDialog({ preset, run, params, seed, backgroundImage, video, videoShare = 50, parts = 1, continueSim = false, videoTime, close }: {
+  preset: Preset; run: Run; params: Parameters; seed: number; backgroundImage?: BackgroundImage | null;
+  video?: VideoInfo | null; videoShare?: number; parts?: number; continueSim?: boolean; videoTime?: () => number; close: () => void;
 }) {
   const t = uiText[useLang()];
   const dialog = useRef<HTMLDialogElement>(null);
@@ -76,11 +129,12 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
   const durationMode: DurationMode = endless ? 'fixed' : mode;
   const [duration, setDuration] = useState('10');
   const [job, setJob] = useState<Job | null>(null);
-  const [file, setFile] = useState<Blob | null>(null);
+  const [files, setFiles] = useState<OutputFile[]>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const [unavailable, setUnavailable] = useState<Partial<Record<Mp4Codec, string>>>({});
   const isVideo = format !== 'png';
+  const videoMode = Boolean(video) && isVideo;
   const size = { width: parseSide(draft.width), height: parseSide(draft.height) };
   const bitrate = VIDEO_BITRATES[quality];
   const profileKey = `${size.width}x${size.height}/${bitrate}`;
@@ -89,6 +143,8 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
   const extension = isVideo ? 'mp4' : 'png';
   const fileSuffix = format === 'hevc' ? '-h265.mp4' : `.${extension}`;
   const { fps, minDuration, maxDuration } = MP4_PROFILE;
+  const plan = video && isVideo ? splitParts(video.duration, parts, fps) : null;
+  const baseName = video ? video.title.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'video' : '';
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -101,7 +157,7 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
   }, []);
   useEffect(() => () => active.current?.abort(), []);
 
-  function clearFeedback() { setMessage(''); setError(false); setFile(null); }
+  function clearFeedback() { setMessage(''); setError(false); setFiles([]); }
   function chooseRatio(value: Ratio) {
     setRatio(value);
     if (value !== 'custom') setDraft(frameDraft(VIDEO_SIZE_PRESETS[value]));
@@ -121,20 +177,34 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
     if (active.current || (isVideo && sizeError)) return;
     clearFeedback();
     const seconds = Number(duration);
-    if (isVideo && durationMode === 'fixed' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
+    if (!videoMode && isVideo && durationMode === 'fixed' && (!/^\d{1,2}$/.test(duration) || seconds < minDuration || seconds > maxDuration)) {
       setError(true); setMessage(t.durationError(minDuration, maxDuration)); return;
     }
 
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
+    let directory: DirectoryHandle | null = null;
+    if (videoMode) {
+      const pick = directoryPicker();
+      if (pick) {
+        try { directory = await pick(); }
+        catch (cause) {
+          active.current = null;
+          if ((cause as DOMException | null)?.name !== 'AbortError') { setError(true); setMessage(t.exportFailed); }
+          return;
+        }
+      }
+    }
     const progress = isVideo ? t.checkingEncoder(MP4_CODECS[format].label) : t.preparingSnapshot;
     setJob({ label: progress });
     try {
       if (format === 'png') {
-        const png = await exportPng(run, params, backgroundImage);
+        const png = video
+          ? await compositePng(video, videoShare, videoTime?.() ?? 0, (ctx) => run.draw(ctx, params, undefined, backgroundImage))
+          : await toPng((ctx) => drawFrame(ctx.canvas as HTMLCanvasElement, run, params, undefined, backgroundImage));
         signal.throwIfAborted();
-        setFile(png);
+        setFiles([{ file: png, name: `${preset.id}-${seed}.png` }]);
         setMessage(t.fileReady);
       } else {
         const { checkMp4Support, exportMp4 } = await import('../media/mp4');
@@ -146,6 +216,66 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
         }
         const snapshot = { ...params };
         const snapshotBg = backgroundImage ?? null;
+        if (videoMode && video && plan) {
+          const { exportVideoPart } = await import('../media/video-export');
+          const partFiles: OutputFile[] = [];
+          let audioIncluded = true;
+          for (const part of plan) {
+            signal.throwIfAborted();
+            const scene = preset.create(snapshot, seed);
+            if (continueSim) while (scene.tick < part.startTick && !scene.finished) scene.step();
+            const compositor = createCompositor();
+            const partName = `${baseName}-part-${part.index + 1}.mp4`;
+            let writable: WritableStream<Uint8Array> | undefined;
+            let handle: FileSystemWritableFileStream | null = null;
+            if (directory) {
+              const fileHandle = await directory.getFileHandle(partName, { create: true });
+              handle = await fileHandle.createWritable();
+              writable = handle as unknown as WritableStream<Uint8Array>;
+            }
+            let finished = false;
+            try {
+              const result = await exportVideoPart({
+                source: video, codec: format, profile, part, fps, writable, signal,
+                render(ctx, frame, sample) {
+                  const tick = frameTick(part, frame, fps, continueSim);
+                  while (scene.tick < tick && !scene.finished) scene.step();
+                  compositor.draw(ctx, {
+                    width: profile.width, height: profile.height, share: videoShare / 100,
+                    paintVideo: sample
+                      ? (target, rect) => paintCover(target, rect, sample.displayWidth, sample.displayHeight, (paint, x, y, width, height) => sample.draw(paint, x, y, width, height))
+                      : null,
+                    drawBalls: (balls) => scene.draw(balls, snapshot, tick, snapshotBg),
+                  });
+                },
+                onProgress(fraction) {
+                  const overall = Math.min(99, Math.floor(((part.index + fraction) / plan.length) * 100));
+                  setJob({ label: t.renderingPart(part.index + 1, plan.length), progress: overall });
+                },
+              });
+              finished = true;
+              if (!result.audio) audioIncluded = false;
+              if (!directory) {
+                if (!result.buffer) throw new Error('MP4 buffer is missing.');
+                partFiles.push({ file: new Blob([result.buffer], { type: MP4_PROFILE.mimeType }), name: partName });
+              }
+            } catch (cause) {
+              if (handle && !finished) {
+                await handle.abort().catch(() => {});
+                await directory?.removeEntry?.(partName).catch(() => {});
+              }
+              throw cause;
+            } finally {
+              compositor.dispose();
+            }
+          }
+          signal.throwIfAborted();
+          const audioNote = audioIncluded ? '' : ` ${t.audioSkipped}`;
+          if (directory) setMessage(`${t.filesSaved(directory.name, plan.length)}${audioNote}`);
+          else { setFiles(partFiles); setMessage(`${t.fileReady}${audioNote}`); }
+          return;
+        }
+
         const auto = durationMode === 'auto' ? measureAutoFrames(preset, snapshot, seed, fps) : null;
         const scene = preset.create(snapshot, seed);
         let shownPercent = -1;
@@ -169,7 +299,7 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
           },
         }).finally(() => painter.dispose());
         signal.throwIfAborted();
-        setFile(mp4);
+        setFiles([{ file: mp4, name: `${preset.id}-${seed}${fileSuffix}` }]);
         if (auto && !auto.finished) setMessage(t.fileNotFinished(maxDuration));
         else if (auto && auto.hitLimit) setMessage(t.fileReadyAutoLimit(maxDuration));
         else if (auto) setMessage(t.fileReadyAuto((auto.frames / fps).toFixed(2)));
@@ -227,20 +357,25 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
           <option value="light">{t.qualityLight}</option>
         </select>
       </label>
-      <p className="export-copy">{!sizeError && <strong>{size.width} × {size.height} · </strong>}{fps} FPS · {t.videoBitrate(bitrate / 1_000_000)} · {t.noAudio}</p>
-      <div className="export-mode connected" role="group" aria-label={t.durationModeAria}>
-        <button type="button" className="button tonal" aria-pressed={durationMode === 'fixed'} disabled={!!job}
-          onClick={() => { if (durationMode !== 'fixed') { setDurationMode('fixed'); clearFeedback(); } }}>
-          {durationMode === 'fixed' && <Icon name="check" />}{t.durationFixed}</button>
-        <button type="button" className="button tonal" aria-pressed={durationMode === 'auto'} disabled={!!job || endless}
-          title={endless ? t.endlessTitle : undefined}
-          onClick={() => { if (durationMode !== 'auto') { setDurationMode('auto'); clearFeedback(); } }}>
-          {durationMode === 'auto' && <Icon name="check" />}{t.durationAuto(AUTO_TAIL_SECONDS)}</button>
-      </div>
-      {endless && <p className="export-copy">{t.endlessCopy}</p>}
-      {durationMode === 'fixed' ? <label className="export-duration">{t.durationLabel}
-        <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
-      </label> : <p className="export-copy">{t.autoCopy(AUTO_TAIL_SECONDS, maxDuration)}</p>}
+      <p className="export-copy">{!sizeError && <strong>{size.width} × {size.height} · </strong>}{fps} FPS · {t.videoBitrate(bitrate / 1_000_000)} · {videoMode ? t.withVideoAudio : t.noAudio}</p>
+      {videoMode && video && plan ? <>
+        <p className="export-copy">{t.videoPartsInfo(plan.length, (video.duration / plan.length).toFixed(1))}</p>
+        <p className="export-copy">{continueSim ? t.videoSimContinue : t.videoSimRestart}</p>
+      </> : <>
+        <div className="export-mode connected" role="group" aria-label={t.durationModeAria}>
+          <button type="button" className="button tonal" aria-pressed={durationMode === 'fixed'} disabled={!!job}
+            onClick={() => { if (durationMode !== 'fixed') { setDurationMode('fixed'); clearFeedback(); } }}>
+            {durationMode === 'fixed' && <Icon name="check" />}{t.durationFixed}</button>
+          <button type="button" className="button tonal" aria-pressed={durationMode === 'auto'} disabled={!!job || endless}
+            title={endless ? t.endlessTitle : undefined}
+            onClick={() => { if (durationMode !== 'auto') { setDurationMode('auto'); clearFeedback(); } }}>
+            {durationMode === 'auto' && <Icon name="check" />}{t.durationAuto(AUTO_TAIL_SECONDS)}</button>
+        </div>
+        {endless && <p className="export-copy">{t.endlessCopy}</p>}
+        {durationMode === 'fixed' ? <label className="export-duration">{t.durationLabel}
+          <input type="text" inputMode="numeric" maxLength={2} value={duration} disabled={!!job} onChange={(event) => { setDuration(event.target.value); clearFeedback(); }} />
+        </label> : <p className="export-copy">{t.autoCopy(AUTO_TAIL_SECONDS, maxDuration)}</p>}
+      </>}
     </>}
     {job && <div className="export-progress">
       <div className="export-progress-label"><p role="status">{job.label}</p>{job.progress !== undefined && <span aria-hidden="true">{job.progress}%</span>}</div>
@@ -251,10 +386,13 @@ export function ExportDialog({ preset, run, params, seed, backgroundImage, close
     </div>}
     {unsupported && !message && <p className="notice error" role="alert">{t.unsupportedMp4(MP4_CODECS[format].label)}</p>}
     {message && <p className={`notice ${error ? 'error' : 'result'}`} role={error ? 'alert' : 'status'}>{message}</p>}
+    {files.length > 0 && <div className="export-files">
+      {files.map((item, index) => <Download key={`${item.name}-${index}`} file={item.file} filename={item.name}
+        label={files.length > 1 ? t.partDownload(index + 1) : t.downloadBtn(extension.toUpperCase())} />)}
+    </div>}
     <footer className="export-actions">
       <button type="button" className="button subtle" onClick={dismiss}>{job ? t.cancel : t.close}</button>
-      {file ? <Download file={file} filename={`${preset.id}-${seed}${fileSuffix}`} label={t.downloadBtn(extension.toUpperCase())} />
-        : <button type="button" className="button filled" disabled={!!job || unsupported || (isVideo && !!sizeError)} onClick={start}>{t.generateBtn(extension.toUpperCase())}</button>}
+      {files.length === 0 && <button type="button" className="button filled" disabled={!!job || unsupported || (isVideo && !!sizeError)} onClick={start}>{t.generateBtn(extension.toUpperCase())}</button>}
     </footer>
   </dialog>;
 }

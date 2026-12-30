@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { splitParts } from './parts.ts';
+import { frameTick, splitParts } from './parts.ts';
 
 test('splits a video into equal frame-aligned parts covering the whole duration', () => {
   const whole = splitParts(10, 1, 30);
@@ -26,6 +26,15 @@ test('gives remainder frames to the first parts and clamps the count to availabl
   const tiny = splitParts(0.05, 5, 30);
   assert.deepEqual(tiny.map((part) => part.frames), [1, 1]);
   assert.equal(tiny[1].end, 2 / 30);
+});
+
+test('frameTick restarts from zero in each part or continues on the global timeline', () => {
+  const parts = splitParts(10, 3, 30);
+  assert.equal(frameTick(parts[0], 0, 30, false), 0);
+  assert.equal(frameTick(parts[0], 100, 30, false), 400);
+  assert.equal(frameTick(parts[2], 0, 30, false), 0);
+  assert.equal(frameTick(parts[2], 0, 30, true), 800);
+  assert.equal(frameTick(parts[2], 5, 30, true), 820);
 });
 
 test('rejects non-positive or non-integer inputs', () => {

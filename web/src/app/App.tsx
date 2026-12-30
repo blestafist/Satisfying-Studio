@@ -317,6 +317,8 @@ export function App() {
       <Sheet id="presets-sheet" title={t.chooseScene} open={sheet === 'presets'} close={() => setSheet(null)}>{picker}</Sheet>
       <Sheet id="inspector-sheet" title={t.sceneSettings} open={sheet === 'inspector'} close={() => setSheet(null)}>{inspector}</Sheet>
     </>}
-    {exportOpen && <ExportDialog preset={preset} run={run} params={params} seed={seed} backgroundImage={bgImage} close={() => setExportOpen(false)} />}
+    {exportOpen && <ExportDialog preset={preset} run={run} params={params} seed={seed} backgroundImage={bgImage}
+      video={video} videoShare={videoShare} parts={videoParts} continueSim={videoContinueSim} videoTime={() => videoTime.current}
+      close={() => setExportOpen(false)} />}
   </LangContext.Provider>;
 }

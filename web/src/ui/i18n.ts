@@ -785,6 +785,11 @@ export const uiText = {
       youtubeServer: 'Сервер загрузки недоступен. Запустите студию локально, а не на GitHub Pages.',
       videoDecodeError: 'Не удалось прочитать видеофайл.',
     },
+    withVideoAudio: 'звук из видео',
+    renderingPart: (part: number, total: number) => `Рендер части ${part} из ${total}…`,
+    filesSaved: (folder: string, count: number) => `Сохранено файлов: ${count} → ${folder}`,
+    audioSkipped: 'Звук не добавлен: браузер не умеет кодировать AAC.',
+    partDownload: (part: number) => `Скачать часть ${part}`,
   },
   en: {
     themes: { dark: 'Dark', light: 'Light', system: 'System' },
@@ -936,6 +941,11 @@ export const uiText = {
       youtubeServer: 'Download server is unavailable. Run the studio locally, not on GitHub Pages.',
       videoDecodeError: 'Could not read the video file.',
     },
+    withVideoAudio: 'source audio',
+    renderingPart: (part: number, total: number) => `Rendering part ${part} of ${total}…`,
+    filesSaved: (folder: string, count: number) => `Saved ${count} file(s) → ${folder}`,
+    audioSkipped: 'Audio skipped: this browser cannot encode AAC.',
+    partDownload: (part: number) => `Download part ${part}`,
   },
 } as const;
 

@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "^26.13.1" },
+  "engines": {
+    "node": "^26.13.1"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -14,6 +16,7 @@
     "smoke:mp4": "node scripts/smoke-mp4.mjs"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "1.66.8",
     "mediabunny": "1.66.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
