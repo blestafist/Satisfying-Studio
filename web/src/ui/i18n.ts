@@ -790,6 +790,10 @@ export const uiText = {
     filesSaved: (folder: string, count: number) => `Сохранено файлов: ${count} → ${folder}`,
     audioSkipped: 'Звук не добавлен: браузер не умеет кодировать AAC.',
     partDownload: (part: number) => `Скачать часть ${part}`,
+    sceneFinishedVideoContinues: 'Сцена закончилась, а видео ещё идёт',
+    nextRandom: 'Случайная сцена',
+    nextManual: 'Настроить вручную',
+    nextSetupHint: 'Настройте параметры в инспекторе и нажмите «Играть» — видео продолжится с этого места.',
   },
   en: {
     themes: { dark: 'Dark', light: 'Light', system: 'System' },
@@ -946,6 +950,10 @@ export const uiText = {
     filesSaved: (folder: string, count: number) => `Saved ${count} file(s) → ${folder}`,
     audioSkipped: 'Audio skipped: this browser cannot encode AAC.',
     partDownload: (part: number) => `Download part ${part}`,
+    sceneFinishedVideoContinues: 'The scene finished while the video keeps playing',
+    nextRandom: 'Random scene',
+    nextManual: 'Adjust manually',
+    nextSetupHint: 'Adjust the inspector and press Play — the video continues from here.',
   },
 } as const;
 

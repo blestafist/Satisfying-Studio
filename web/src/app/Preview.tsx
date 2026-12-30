@@ -46,12 +46,13 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => b
 function readStats(run: Run) { return { tick: run.tick, finished: run.finished, remaining: run.status, resultLabel: run.resultLabel }; }
 
 export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped, onEvents, onStep, backgroundImage,
-  video, videoShare = 50, videoSound = false, onVideoEnded, onVideoTime }: {
+  video, videoShare = 50, videoSound = false, onVideoEnded, onVideoTime, videoResetKey = 0, videoEnded = false, onNextRandom }: {
   run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
   setSeed: (value: number) => boolean; togglePlay: () => void; restart: () => void; stopped: () => void;
   onEvents?: (events: readonly SimEvent[]) => void; onStep?: () => void; backgroundImage?: BackgroundImage | null;
   video?: VideoInfo | null; videoShare?: number; videoSound?: boolean;
   onVideoEnded?: () => void; onVideoTime?: (time: number) => void;
+  videoResetKey?: number; videoEnded?: boolean; onNextRandom?: () => void;
 }) {
   const lang = useLang();
   const t = uiText[lang];
@@ -116,10 +117,11 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
     });
   }, [playing, speed, video, videoSound]);
 
+  // Only an explicit full restart rewinds the video; scene-only restarts keep playing from the current position.
   useEffect(() => {
     const el = videoElement.current;
     if (el && video && el.readyState >= 1) el.currentTime = 0;
-  }, [run, video]);
+  }, [videoResetKey]);
 
   useEffect(() => {
     if (!playing || failure) return;
@@ -128,7 +130,7 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
     function animate(now: number) {
       if (document.hidden) return;
       const tick = run.tick;
-      clock.frame(now, speed, () => run.step());
+      clock.frame(now, speed, () => { if (!run.finished) run.step(); });
       const events = run.drainEvents?.();
       if (events?.length) latestEvents.current?.(events);
       if (run.tick !== tick || latestVideo.current) {
@@ -136,7 +138,8 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
         catch { setFailure(true); return; }
       }
       if (run.finished || now - lastStats >= 100) { setStats(readStats(run)); lastStats = now; }
-      if (run.finished) { stopped(); return; }
+      // With a video the preview keeps playing after the preset finishes; it pauses at the video end instead.
+      if (run.finished && !latestVideo.current) { stopped(); return; }
       raf = requestAnimationFrame(animate);
     }
     function visibilityChanged() {
@@ -180,7 +183,16 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
       </div>
       <div className="scene-data"><span className="telemetry"><Icon name="clock" /> {(stats.tick / TICKS_PER_SECOND).toFixed(2)} {t.secUnit} <span aria-hidden="true">·</span> {statusLabel}: {stats.remaining[0]} / {stats.remaining[1]}</span>
         <SeedField key={`${seedKey}-${seed}`} seed={seed} change={setSeed} /></div>
-      {stats.finished && <p className="finish-message" role="status">{stats.resultLabel ? translateMessage(stats.resultLabel, lang) : t.roundFinished} {t.repeatHint}</p>}
+      {stats.finished && video && !videoEnded
+        ? <div className="finish-message next-scene">
+          <p role="status">{t.sceneFinishedVideoContinues}</p>
+          <div className="next-scene-actions">
+            <button type="button" className="button filled" onClick={() => onNextRandom?.()}><Icon name="shuffle" /> {t.nextRandom}</button>
+            <button type="button" className="button tonal" onClick={() => stopped()}><Icon name="sliders" /> {t.nextManual}</button>
+          </div>
+          <p className="next-scene-hint">{t.nextSetupHint}</p>
+        </div>
+        : stats.finished && <p className="finish-message" role="status">{stats.resultLabel ? translateMessage(stats.resultLabel, lang) : t.roundFinished} {t.repeatHint}</p>}
     </footer>
   </section>;
 }

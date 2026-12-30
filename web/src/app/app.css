@@ -149,6 +149,9 @@
 .video-parts-info { flex: 1 1 6rem; margin: 0; }
 .video-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .export-files { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
+.next-scene { display: grid; justify-items: center; gap: .5rem; text-align: center; }
+.next-scene-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.next-scene-hint { font-size: .8125rem; opacity: .85; }
 .sound-file { flex: 1 1 auto; min-width: 0; font-size: .8125rem; color: var(--md-sys-color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .export-dialog, .sheet {

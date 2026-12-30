@@ -57,6 +57,7 @@ export function App() {
   const [videoContinueSim, setVideoContinueSim] = useState(false);
   const [videoPreviewSound, setVideoPreviewSound] = useState(true);
   const [videoEnded, setVideoEnded] = useState(false);
+  const [videoResetKey, setVideoResetKey] = useState(0);
   const soundEngine = useMemo(() => createSoundEngine(), []);
   const latestSound = useRef(sound);
   latestSound.current = sound;
@@ -134,17 +135,36 @@ export function App() {
   const stop = useCallback(() => setPlaying(false), []);
   const handleVideoEnded = useCallback(() => { setVideoEnded(true); setPlaying(false); }, []);
   const handleVideoTime = useCallback((time: number) => { videoTime.current = time; }, []);
-  const restart = useCallback(() => { setVideoEnded(false); setRun(preset.create(params, seed)); }, [preset, params, seed]);
+  const restart = useCallback(() => {
+    setVideoEnded(false);
+    setVideoResetKey((value) => value + 1);
+    setRun(preset.create(params, seed));
+  }, [preset, params, seed]);
   const unlockIfSoundEnabled = useCallback(() => {
     if (preset.passSound && latestSound.current.preset !== 'none') soundEngine.unlock();
   }, [preset.passSound, soundEngine]);
   const togglePlay = useCallback(() => {
-    if (run.finished || videoEnded) { unlockIfSoundEnabled(); restart(); setPlaying(true); }
+    if (video) {
+      if (videoEnded) { unlockIfSoundEnabled(); restart(); setPlaying(true); return; }
+      if (run.finished) {
+        // Scene finished while the video continues: pause keeps the video, Play starts a fresh scene at the same video time.
+        if (playing) { setPlaying(false); return; }
+        unlockIfSoundEnabled();
+        setVideoEnded(false);
+        setRun(preset.create(params, seed));
+        setPlaying(true);
+        return;
+      }
+      if (!playing) unlockIfSoundEnabled();
+      setPlaying((value) => !value);
+      return;
+    }
+    if (run.finished) { unlockIfSoundEnabled(); restart(); setPlaying(true); }
     else {
       if (!playing) unlockIfSoundEnabled();
       setPlaying((value) => !value);
     }
-  }, [run, videoEnded, playing, restart, unlockIfSoundEnabled]);
+  }, [run, video, videoEnded, playing, restart, unlockIfSoundEnabled, preset, params, seed]);
 
   const handleEvents = useCallback((events: readonly SimEvent[]) => {
     if (!preset.passSound) return;
@@ -183,6 +203,16 @@ export function App() {
     setVideo(next);
     setVideoEnded(false);
     setRun(preset.create(params, seed));
+  }
+  function startRandomScene() {
+    const nextSeed = randomSeed();
+    const next = vary(preset, params, locked, nextSeed, 'all');
+    if (!next) { setError({ message: 'variationRejected' }); return; }
+    setDrafts((previous) => ({ ...previous, [preset.id]: { ...previous[preset.id]!, params: next, seed: nextSeed } }));
+    setRun(preset.create(next, nextSeed));
+    setError(null);
+    setVideoEnded(false);
+    setPlaying(true);
   }
   async function handleVideoUrl(url: string) {
     videoAbort.current?.abort();
@@ -309,7 +339,8 @@ export function App() {
         <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={activePresetText.statusLabel} seedKey={preset.id} title={activePresetText.name}
           setSeed={(value) => value === seed || applySeed(value)} togglePlay={togglePlay} restart={restart} stopped={stop}
           onEvents={handleEvents} onStep={unlockIfSoundEnabled} backgroundImage={bgImage}
-          video={video} videoShare={videoShare} videoSound={videoPreviewSound} onVideoEnded={handleVideoEnded} onVideoTime={handleVideoTime} />
+          video={video} videoShare={videoShare} videoSound={videoPreviewSound} onVideoEnded={handleVideoEnded} onVideoTime={handleVideoTime}
+          videoResetKey={videoResetKey} videoEnded={videoEnded} onNextRandom={startRandomScene} />
         {!compact && inspector}
       </div>
     </main>

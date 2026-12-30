@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const fixture = fileURLToPath(new URL('./fixtures/video.mp4', import.meta.url));
+const longFixture = fileURLToPath(new URL('./fixtures/long.mp4', import.meta.url));
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -17,6 +18,21 @@ async function openVideoTab(page) {
   await page.goto('/');
   await page.getByRole('radio', { name: 'Видео' }).check();
   return page.locator('.sound-row', { has: page.locator('input[type=file][accept="video/*"]') });
+}
+
+async function prepareShortRound(page) {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Физика' }).check();
+  const count = page.getByRole('textbox', { name: 'Количество колец' });
+  await count.fill('1');
+  await count.press('Enter');
+  await page.getByRole('radio', { name: 'Видео' }).check();
+  await page.locator('input[type=file][accept="video/*"]').setInputFiles(longFixture);
+  const fileRow = page.locator('.sound-row', { has: page.locator('input[type=file][accept="video/*"]') });
+  await expect(fileRow.locator('.sound-file')).toHaveText('long');
+  await expect.poll(() => page.locator('.video-source').evaluate((video) => video.readyState)).toBeGreaterThan(1);
+  await page.getByRole('button', { name: 'Играть', exact: true }).click();
+  await expect(page.locator('.next-scene')).toBeVisible({ timeout: 15_000 });
 }
 
 test('splits a local video into parts, streams them into a folder and keeps source audio', async ({ page }) => {
@@ -140,4 +156,46 @@ test('falls back to MP4 download links without the File System Access API and ex
   const pngBytes = await readFile(await png.path());
   expect(pngBytes.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   expect(pngBytes.byteLength).toBeGreaterThan(2000);
+});
+
+test('offers a random next scene when the preset finishes before the video ends', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareShortRound(page);
+  const prompt = page.locator('.next-scene');
+  await expect(prompt).toContainText('Сцена закончилась, а видео ещё идёт');
+  const video = page.locator('.video-source');
+  await expect(video).toHaveJSProperty('paused', false);
+  const before = await video.evaluate((element) => element.currentTime);
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(before + 0.2);
+
+  await prompt.getByRole('button', { name: 'Случайная сцена' }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(video).toHaveJSProperty('paused', false);
+  const after = await video.evaluate((element) => element.currentTime);
+  expect(after).toBeGreaterThanOrEqual(before);
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(after + 0.2);
+  const telemetry = await page.locator('.telemetry').textContent();
+  expect(Number(telemetry.match(/\/\s*(\d+)/)[1])).toBeGreaterThan(1);
+});
+
+test('manual choice pauses the video, keeps its position and resumes after Play with a fresh scene', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareShortRound(page);
+  const prompt = page.locator('.next-scene');
+  const video = page.locator('.video-source');
+  await prompt.getByRole('button', { name: 'Настроить вручную' }).click();
+  await expect(video).toHaveJSProperty('paused', true);
+  await expect(prompt).toBeVisible();
+  const pausedAt = await video.evaluate((element) => element.currentTime);
+  expect(pausedAt).toBeGreaterThan(0.2);
+  await page.waitForTimeout(250);
+  expect(await video.evaluate((element) => element.currentTime)).toBe(pausedAt);
+
+  await page.getByRole('button', { name: 'Играть', exact: true }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(video).toHaveJSProperty('paused', false);
+  expect(await video.evaluate((element) => element.currentTime)).toBeGreaterThanOrEqual(pausedAt - 0.02);
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(pausedAt + 0.2);
 });
