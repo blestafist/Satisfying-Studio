@@ -84,7 +84,27 @@ func newYouTube(dir, ytdlp string) (*youtube, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	return &youtube{dir: dir, ytdlp: ytdlp, busy: map[string]bool{}}, nil
+	yt := &youtube{dir: dir, ytdlp: ytdlp, busy: map[string]bool{}}
+	yt.cleanup()
+	return yt, nil
+}
+
+// cleanup removes cache entries older than youtubeCacheTTL.
+func (y *youtube) cleanup() {
+	entries, err := os.ReadDir(y.dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || time.Since(info.ModTime()) <= youtubeCacheTTL {
+			continue
+		}
+		_ = os.Remove(filepath.Join(y.dir, entry.Name()))
+	}
 }
 
 func (y *youtube) acquire(id string) bool {
@@ -300,4 +320,26 @@ func (y *youtube) download(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	events.send(meta)
+}
+
+// file serves a cached download; ServeContent handles Range requests needed for seeking and streaming reads.
+func (y *youtube) file(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !youtubeVideoID.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(y.videoPath(id))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp4")
+	http.ServeContent(w, r, id+".mp4", info.ModTime(), f)
 }

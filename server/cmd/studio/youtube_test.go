@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseYouTubeURL(t *testing.T) {
@@ -210,5 +211,59 @@ func TestParseProgressPercent(t *testing.T) {
 		if got, ok := parseProgressPercent(line); ok {
 			t.Errorf("parseProgressPercent(%q) = %v; want not ok", line, got)
 		}
+	}
+}
+
+func TestYouTubeFile(t *testing.T) {
+	yt, cache := fakeYouTube(t, fakeDownloadScript)
+	content := "0123456789abcdef"
+	if err := os.WriteFile(filepath.Join(cache, "dQw4w9WgXcQ.mp4"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/youtube/file/{id}", yt.file)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/youtube/file/dQw4w9WgXcQ", nil))
+	if rec.Code != 200 || rec.Body.String() != content || rec.Header().Get("Content-Type") != "video/mp4" || rec.Header().Get("Accept-Ranges") != "bytes" {
+		t.Fatalf("full response: status %d, type %q, ranges %q, body %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Accept-Ranges"), rec.Body.String())
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/api/youtube/file/dQw4w9WgXcQ", nil)
+	request.Header.Set("Range", "bytes=2-5")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, request)
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "2345" || rec.Header().Get("Content-Range") != "bytes 2-5/16" {
+		t.Fatalf("range response: status %d, range %q, body %q", rec.Code, rec.Header().Get("Content-Range"), rec.Body.String())
+	}
+
+	for _, path := range []string{"/api/youtube/file/short", "/api/youtube/file/aaaaaaaaaaa", "/api/youtube/file/..%2F..%2Fsecret"} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d; want 404", path, rec.Code)
+		}
+	}
+}
+
+func TestYouTubeCleanup(t *testing.T) {
+	yt, cache := fakeYouTube(t, fakeDownloadScript)
+	old := filepath.Join(cache, "old.mp4")
+	fresh := filepath.Join(cache, "fresh.mp4")
+	for _, name := range []string{old, fresh} {
+		if err := os.WriteFile(name, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expired := time.Now().Add(-youtubeCacheTTL - time.Hour)
+	if err := os.Chtimes(old, expired, expired); err != nil {
+		t.Fatal(err)
+	}
+	yt.cleanup()
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("expired cache file still exists: %v", err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Fatalf("fresh cache file removed: %v", err)
 	}
 }
