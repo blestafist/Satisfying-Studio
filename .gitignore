@@ -7,4 +7,5 @@
 .env.*
 !.env.example
 *.mp4
+!/web/e2e/fixtures/*.mp4
 *.webm

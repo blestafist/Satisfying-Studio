@@ -1,0 +1,133 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+
+const fixture = fileURLToPath(new URL('./fixtures/video.mp4', import.meta.url));
+
+test.use({ reducedMotion: 'reduce' });
+
+function probe(path) {
+  return JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_format', '-show_streams', '-of', 'json', path], { encoding: 'utf8' }));
+}
+
+async function openVideoTab(page) {
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Видео' }).check();
+  return page.locator('.sound-row', { has: page.locator('input[type=file][accept="video/*"]') });
+}
+
+test('splits a local video into parts, streams them into a folder and keeps source audio', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    window.__saved = {};
+    window.showDirectoryPicker = async () => ({
+      name: 'exports',
+      async getFileHandle(name) {
+        return {
+          async createWritable() {
+            const chunks = [];
+            return new WritableStream({
+              write(chunk) { chunks.push(chunk); },
+              close() { window.__saved[name] = new Blob(chunks, { type: 'video/mp4' }); },
+            });
+          },
+        };
+      },
+      async removeEntry(name) { delete window.__saved[name]; },
+    });
+  });
+  const fileRow = await openVideoTab(page);
+  const canvas = page.locator('.scene-frame');
+  const before = await canvas.evaluate((element) => element.toDataURL());
+
+  await page.locator('input[type=file][accept="video/*"]').setInputFiles(fixture);
+  await expect(fileRow.locator('.sound-file')).toHaveText('video');
+  await expect(page.locator('.video-source')).toHaveCount(1);
+  await expect.poll(() => page.locator('.video-source').evaluate((video) => video.readyState)).toBeGreaterThan(1);
+  await expect.poll(() => canvas.evaluate((element) => element.toDataURL())).not.toBe(before);
+  await expect(page.locator('.video-parts-info')).toHaveText('Частей: 1 · примерно по 2.0 с.');
+
+  const parts = page.locator('.video-parts-input');
+  await parts.fill('2');
+  await parts.press('Enter');
+  await expect(page.locator('.video-parts-info')).toHaveText('Частей: 2 · примерно по 1.0 с.');
+  await page.getByRole('radio', { name: 'Продолжать симуляцию' }).check();
+
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Частей: 2 · примерно по 1.0 с.');
+  await expect(dialog).toContainText('Продолжать симуляцию');
+  await dialog.getByRole('button', { name: 'Сформировать MP4' }).click();
+  await expect(dialog.locator('.notice.result')).toContainText('Сохранено файлов: 2 → exports', { timeout: 90_000 });
+
+  const saved = await page.evaluate(async () => {
+    const out = {};
+    for (const [name, blob] of Object.entries(window.__saved)) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      out[name] = btoa(binary);
+    }
+    return out;
+  });
+  expect(Object.keys(saved).sort()).toEqual(['video-part-1.mp4', 'video-part-2.mp4']);
+  const dir = await mkdtemp(join(tmpdir(), 'studio-e2e-'));
+  for (const [name, data] of Object.entries(saved)) {
+    const path = join(dir, name);
+    await writeFile(path, Buffer.from(data, 'base64'));
+    const { streams, format } = probe(path);
+    expect(format.format_name.split(',')).toContain('mp4');
+    const video = streams.find((stream) => stream.codec_type === 'video');
+    const audio = streams.find((stream) => stream.codec_type === 'audio');
+    expect(video).toMatchObject({ codec_name: 'h264', codec_tag_string: 'avc1', width: 720, height: 1280, avg_frame_rate: '30/1', nb_read_frames: '30' });
+    expect(Number(video.duration)).toBe(1);
+    expect(audio).toMatchObject({ codec_name: 'aac' });
+    expect(Number(audio.duration)).toBeGreaterThan(0.9);
+    expect(Number(audio.duration)).toBeLessThan(1.2);
+  }
+});
+
+test('falls back to MP4 download links without the File System Access API and exports a composited PNG', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true });
+  });
+  const fileRow = await openVideoTab(page);
+  await page.locator('input[type=file][accept="video/*"]').setInputFiles(fixture);
+  await expect(fileRow.locator('.sound-file')).toHaveText('video');
+  const parts = page.locator('.video-parts-input');
+  await parts.fill('2');
+  await parts.press('Enter');
+
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Сформировать MP4' }).click();
+  await expect(dialog.locator('.export-files a')).toHaveCount(2, { timeout: 90_000 });
+  const links = dialog.locator('.export-files a');
+  await expect(links.nth(0)).toHaveAttribute('download', 'video-part-1.mp4');
+  await expect(links.nth(1)).toHaveAttribute('download', 'video-part-2.mp4');
+  await expect(dialog.locator('.notice.result')).toHaveText('Файл готов к скачиванию.');
+
+  const downloaded = page.waitForEvent('download');
+  await links.nth(0).click();
+  const mp4 = await downloaded;
+  expect(mp4.suggestedFilename()).toBe('video-part-1.mp4');
+  const buffer = await readFile(await mp4.path());
+  expect(buffer.byteLength).toBeGreaterThan(10_000);
+  expect(probe(await mp4.path()).streams.map((stream) => stream.codec_name)).toEqual(['h264', 'aac']);
+
+  await dialog.getByRole('button', { name: 'PNG', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Сформировать PNG' }).click();
+  await expect(dialog.getByRole('link', { name: 'Скачать PNG' })).toHaveAttribute('download', 'ring-escape-42017.png');
+  const pngDownload = page.waitForEvent('download');
+  await dialog.getByRole('link', { name: 'Скачать PNG' }).click();
+  const png = await pngDownload;
+  const pngBytes = await readFile(await png.path());
+  expect(pngBytes.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  expect(pngBytes.byteLength).toBeGreaterThan(2000);
+});
