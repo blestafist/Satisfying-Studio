@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
+import { splitParts } from '../composition/parts';
 import type { VideoInfo } from '../composition/video-source';
+import { MP4_PROFILE } from '../media/profile';
 import { Icon } from '../ui/Icon';
 import { uiText, useLang } from '../ui/i18n';
 
@@ -50,6 +52,7 @@ export function VideoPanel({ video, job, share, parts, continueSim, previewSound
     ? (t.videoErrors as Record<string, string>)[job.code] ?? t.videoErrors.youtubeFailed
     : '';
   const submit = () => { if (url.trim() && !downloading) onDownload(url.trim()); };
+  const plan = video ? splitParts(video.duration, parts, MP4_PROFILE.fps) : null;
   return <div className="parameter-list">
     <div className="parameter">
       <div className="parameter-heading"><label htmlFor={urlId}>{t.videoLinkLabel}</label></div>
@@ -102,7 +105,7 @@ export function VideoPanel({ video, job, share, parts, continueSim, previewSound
         <p className="parameter-hint">{t.videoPartsHint}</p>
         <div className="sound-row">
           <PartsInput id={partsId} parts={parts} change={onParts} />
-          <span className="parameter-hint video-parts-info">{t.videoPartsInfo(parts, (video.duration / parts).toFixed(1))}</span>
+          <span className="parameter-hint video-parts-info">{plan && t.videoPartsInfo(plan.length, (video.duration / plan.length).toFixed(1))}</span>
         </div>
       </div>
       <div className="parameter">
