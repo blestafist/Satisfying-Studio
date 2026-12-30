@@ -23,7 +23,7 @@ var errYouTubeURL = errors.New("unsupported YouTube video URL")
 
 const youtubeCacheTTL = 24 * time.Hour
 
-var youtubeProgress = regexp.MustCompile(`^(?:download:\s*|\[download\]\s+)(\d+(?:\.\d+)?)%`)
+var youtubeProgress = regexp.MustCompile(`^(?:download:\s*|\[download\]\s+)?(\d+(?:\.\d+)?)%`)
 
 // parseYouTubeURL returns the 11-character video id for a single YouTube video link.
 func parseYouTubeURL(raw string) (string, error) {
@@ -67,7 +67,7 @@ type youtube struct {
 
 type downloadEvent struct {
 	Type     string  `json:"type"`
-	Percent  float64 `json:"percent,omitempty"`
+	Percent  float64 `json:"percent"`
 	ID       string  `json:"id,omitempty"`
 	Title    string  `json:"title,omitempty"`
 	Duration float64 `json:"duration,omitempty"`
@@ -259,7 +259,8 @@ func (y *youtube) download(w http.ResponseWriter, r *http.Request) {
 
 	args := []string{
 		"--no-playlist", "--no-warnings", "--no-color", "--newline",
-		"--progress-template", "download:%(progress._percent_str)s",
+		// --print-json implies quiet, which hides progress unless it is forced back on.
+		"--progress", "--progress-template", "download:%(progress._percent_str)s",
 		"--print-json",
 		"--format", "bv*[ext=mp4][vcodec^=avc1][height<=2160]+ba[ext=m4a]/b[ext=mp4]/b[ext=m4a]",
 		"--merge-output-format", "mp4",

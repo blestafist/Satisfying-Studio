@@ -109,8 +109,8 @@ while [ $# -gt 0 ]; do
 done
 id="${out%%.*}"
 echo x >> "$0.calls"
-echo "download:  25.0%"
-echo "download: 100.0%"
+echo "  25.0%"
+echo " 100.0%"
 echo "{\"id\":\"$id\",\"title\":\"Test video\",\"duration\":42.5}"
 printf 'fake mp4 bytes' > "$dir/$id.mp4"
 `
@@ -198,6 +198,7 @@ func TestYouTubeDownloadErrors(t *testing.T) {
 func TestParseProgressPercent(t *testing.T) {
 	for line, want := range map[string]float64{
 		"download:  12.3%":            12.3,
+		"  0.2%":                      0.2,
 		"download: 100.0%":            100,
 		"download: 150%":              100,
 		"[download]  45.6% of 4.0MiB": 45.6,
@@ -207,7 +208,7 @@ func TestParseProgressPercent(t *testing.T) {
 			t.Errorf("parseProgressPercent(%q) = %v, %v; want %v", line, got, ok, want)
 		}
 	}
-	for _, line := range []string{"", "download: n/a", "[info] Downloading", "12%"} {
+	for _, line := range []string{"", "download: n/a", "[info] Downloading", "progress 12.3%", "12.3"} {
 		if got, ok := parseProgressPercent(line); ok {
 			t.Errorf("parseProgressPercent(%q) = %v; want not ok", line, got)
 		}
