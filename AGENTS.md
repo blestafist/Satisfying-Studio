@@ -7,7 +7,7 @@
 
 ## Архитектура и папки
 
-- `server/cmd/studio/` — Go-сервер на `net/http`: раздаёт production-сборку и отвечает на `GET /healthz`. Разворачиваем одним контейнером. Не добавляем SQL, аккаунты, серверный рендер или API проекта без отдельного согласованного требования.
+- `server/cmd/studio/` — Go-сервер на `net/http`: раздаёт production-сборку, отвечает на `GET /healthz` и по согласованному требованию скачивает YouTube-видео через `yt-dlp` (`/api/youtube/*`, временный кэш в `STUDIO_CACHE_DIR`, TTL 24 ч). Разворачиваем одним контейнером. Не добавляем SQL, аккаунты, серверный рендер или API проекта без отдельного согласованного требования.
 - `web/` — React + Vite + strict TypeScript. `web/src/app/` — сборка редактора; `web/src/ui/` — общие M3 Expressive компоненты и токены. По мере реализации выделяй `simulation/` (контракт, RNG, реестр и тайминг), `presets/` (по папке на механику), `rendering/`, `media/` (звук и экспорт), `projects/` (схема, миграции, IndexedDB) внутри `web/src/`. Не создавай пустые модули заранее. Unit-тесты рядом с исходниками; Playwright-сценарии — в `web/e2e/`.
 - `docs/` — требования и проверяемые ограничения; `Dockerfile` и `compose.yaml` — сборка и запуск. Локальные данные не уходят из браузера: Go не кодирует видео и не хранит проекты. Сохраняй `package-lock.json`; не коммить `node_modules`, `dist`, экспортированные видео, локальные проекты и секреты.
 - Весь UI — Material Design 3 Expressive, включая ошибки, экспорт и mobile; клавиатура, видимый фокус и `prefers-reduced-motion`. Физика — без React, с фиксированным шагом и seed. Рендер и звук не меняют траекторию. Инспектор строится из схемы пресета. Экспорт MP4 использует выбранный видеокодек H.264/AVC или H.265/HEVC. H.264 — вариант по умолчанию.
@@ -22,6 +22,7 @@
 
 ## Сборка и релиз
 
+- **YouTube-загрузчик:** runtime-образ содержит `yt-dlp[default]` и `ffmpeg`, поэтому контейнеру нужен записываемый `/tmp` (`tmpfs: /tmp` в compose и `--tmpfs /tmp` при `--read-only`). Скачанные файлы живут в `/tmp/satisfying-studio` и удаляются через 24 ч; каталог и бинарь задаются `STUDIO_CACHE_DIR` и `STUDIO_YTDLP`.
 - **Совместимость CPU (без AVX/AVX2):** сервер в [Dockerfile](Dockerfile) собирается статически (`CGO_ENABLED=0`) с `GOAMD64=v1` (базовый x86-64/SSE2 без инструкций AVX, AVX2 и SSE3+). Не повышай `GOAMD64` до `v2`/`v3`/`v4` и не включай CGO без отдельного согласования.
 - **Локальная релизная сборка образа:** `docker build --platform linux/amd64 --build-arg GOAMD64=v1 -t satisfying-studio:local .`, затем проверка запуска с `--read-only` (как в [compose.yaml](compose.yaml)), `GET /healthz` и главной страницы.
 - **Автоматический релиз в GitHub Actions ([release.yaml](.github/workflows/release.yaml)):**

@@ -218,7 +218,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          docker run -d --name studio-release-smoke --read-only -p 127.0.0.1:8080:8080 "${IMAGE_NAME}:${VERSION}"
+          docker run -d --name studio-release-smoke --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 "${IMAGE_NAME}:${VERSION}"
 
           base="http://127.0.0.1:8080"
           test "$(curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz")" = "ok"
@@ -315,7 +315,7 @@ jobs:
             if [ "$PUBLISH_IMAGE" = "true" ]; then
               echo "\`\`\`sh"
               echo "docker pull ${IMAGE_NAME}:${VERSION}"
-              echo "docker run --rm --read-only -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
+              echo "docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
               echo "\`\`\`"
               echo ""
               if [ "$PUSH_CHANNEL_TAG" = "true" ]; then
@@ -333,7 +333,7 @@ jobs:
             echo "\`\`\`sh"
             echo "sha256sum -c SHA256SUMS.txt"
             echo "docker load -i ${ARCHIVE_NAME}"
-            echo "docker run --rm --read-only -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
+            echo "docker run --rm --read-only --tmpfs /tmp -p 127.0.0.1:8080:8080 ${IMAGE_NAME}:${VERSION}"
             echo "\`\`\`"
             if [ -n "$GENERATED_NOTES" ]; then
               echo ""
