@@ -3,6 +3,9 @@ import { DEFAULT_BG_DIM, MAX_IMAGE_BYTES, loadBackgroundImage } from '../media/b
 import type { BackgroundImage } from '../media/background';
 import { createSoundEngine, DEFAULT_SOUND, MAX_AUDIO_BYTES } from '../media/audio';
 import type { SoundConfig } from '../media/audio';
+import { downloadYouTube, loadLocalVideo, VideoSourceError } from '../composition/video-source';
+import type { VideoInfo } from '../composition/video-source';
+import type { VideoJob, VideoPanelProps } from './VideoPanel';
 import { defaults } from '../simulation/preset';
 import type { Parameters, SimEvent } from '../simulation/preset';
 import { presets } from '../simulation/registry';
@@ -47,14 +50,24 @@ export function App() {
   const [soundError, setSoundError] = useState<'' | 'soundTooLarge' | 'soundDecodeError'>('');
   const [bgImage, setBgImage] = useState<BackgroundImage | null>(null);
   const [bgError, setBgError] = useState<'' | 'bgTooLarge' | 'bgDecodeError'>('');
+  const [video, setVideo] = useState<VideoInfo | null>(null);
+  const [videoJob, setVideoJob] = useState<VideoJob>({ state: 'idle' });
+  const [videoShare, setVideoShare] = useState(50);
+  const [videoParts, setVideoParts] = useState(1);
+  const [videoContinueSim, setVideoContinueSim] = useState(false);
+  const [videoPreviewSound, setVideoPreviewSound] = useState(false);
+  const [videoEnded, setVideoEnded] = useState(false);
   const soundEngine = useMemo(() => createSoundEngine(), []);
   const latestSound = useRef(sound);
   latestSound.current = sound;
   const latestBg = useRef(bgImage);
   latestBg.current = bgImage;
+  const videoAbort = useRef<AbortController | null>(null);
+  const videoTime = useRef(0);
   const t = uiText[lang];
 
   useEffect(() => () => {
+    videoAbort.current?.abort();
     soundEngine.dispose();
     latestBg.current?.close?.();
   }, [soundEngine]);
@@ -119,17 +132,19 @@ export function App() {
   }
 
   const stop = useCallback(() => setPlaying(false), []);
-  const restart = useCallback(() => setRun(preset.create(params, seed)), [preset, params, seed]);
+  const handleVideoEnded = useCallback(() => { setVideoEnded(true); setPlaying(false); }, []);
+  const handleVideoTime = useCallback((time: number) => { videoTime.current = time; }, []);
+  const restart = useCallback(() => { setVideoEnded(false); setRun(preset.create(params, seed)); }, [preset, params, seed]);
   const unlockIfSoundEnabled = useCallback(() => {
     if (preset.passSound && latestSound.current.preset !== 'none') soundEngine.unlock();
   }, [preset.passSound, soundEngine]);
   const togglePlay = useCallback(() => {
-    if (run.finished) { unlockIfSoundEnabled(); restart(); setPlaying(true); }
+    if (run.finished || videoEnded) { unlockIfSoundEnabled(); restart(); setPlaying(true); }
     else {
       if (!playing) unlockIfSoundEnabled();
       setPlaying((value) => !value);
     }
-  }, [run, playing, restart, unlockIfSoundEnabled]);
+  }, [run, videoEnded, playing, restart, unlockIfSoundEnabled]);
 
   const handleEvents = useCallback((events: readonly SimEvent[]) => {
     if (!preset.passSound) return;
@@ -162,6 +177,50 @@ export function App() {
     soundEngine.unlock();
     soundEngine.play(latestSound.current, 0);
   }, [soundEngine]);
+
+  function replaceVideo(next: VideoInfo | null) {
+    if (video?.blob) URL.revokeObjectURL(video.url);
+    setVideo(next);
+    setVideoEnded(false);
+    setRun(preset.create(params, seed));
+  }
+  async function handleVideoUrl(url: string) {
+    videoAbort.current?.abort();
+    const controller = new AbortController();
+    videoAbort.current = controller;
+    setVideoJob({ state: 'downloading', progress: 0 });
+    try {
+      const info = await downloadYouTube(url, { signal: controller.signal, onProgress: (fraction) => {
+        if (!controller.signal.aborted) setVideoJob({ state: 'downloading', progress: Math.round(fraction * 100) });
+      } });
+      if (controller.signal.aborted) return;
+      videoAbort.current = null;
+      replaceVideo(info);
+      setVideoJob({ state: 'idle' });
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      videoAbort.current = null;
+      setVideoJob({ state: 'error', code: cause instanceof VideoSourceError ? cause.code : 'youtubeFailed' });
+    }
+  }
+  async function handleVideoFile(file: File) {
+    videoAbort.current?.abort();
+    videoAbort.current = null;
+    setVideoJob({ state: 'idle' });
+    try { replaceVideo(await loadLocalVideo(file)); }
+    catch (cause) { setVideoJob({ state: 'error', code: cause instanceof VideoSourceError ? cause.code : 'videoDecodeError' }); }
+  }
+  function cancelVideoJob() {
+    videoAbort.current?.abort();
+    videoAbort.current = null;
+    setVideoJob({ state: 'idle' });
+  }
+  function clearVideo() {
+    videoAbort.current?.abort();
+    videoAbort.current = null;
+    setVideoJob({ state: 'idle' });
+    replaceVideo(null);
+  }
 
   const handleBgFile = useCallback(async (file: File) => {
     if (file.size > MAX_IMAGE_BYTES) { setBgError('bgTooLarge'); return; }
@@ -205,13 +264,22 @@ export function App() {
   const translatedSoundError = soundError ? t[soundError] : '';
   const translatedBgError = bgError ? t[bgError] : '';
   const activePresetText = translatePreset(preset.id, preset, lang);
+  const videoPanel: VideoPanelProps = {
+    video, job: videoJob, share: videoShare, parts: videoParts, continueSim: videoContinueSim, previewSound: videoPreviewSound,
+    onDownload: (url) => { void handleVideoUrl(url); },
+    onCancelDownload: cancelVideoJob,
+    onFile: (file) => { void handleVideoFile(file); },
+    onClear: clearVideo,
+    onShare: setVideoShare, onParts: setVideoParts, onContinueSim: setVideoContinueSim, onPreviewSound: setVideoPreviewSound,
+  };
   const picker = <PresetPicker selected={preset.id} choose={choose} />;
   const inspector = <Inspector key={preset.id} preset={preset} params={params} locked={locked} error={translatedError} errorField={error?.field}
     section={section} selectSection={setSection} level={level} selectLevel={setLevel}
     change={(key, value) => apply({ ...params, [key]: value }, seed, key)} toggleLock={toggleLock} randomize={randomize}
     reset={() => { handleBgClear(); apply(defaults(preset.schema), DEFAULT_SEED); }}
     sound={sound} soundError={translatedSoundError} onSoundChange={handleSoundChange} onSoundFile={handleSoundFile} onTestSound={handleTestSound}
-    backgroundImage={bgImage} backgroundError={translatedBgError} onBackgroundFile={handleBgFile} onBackgroundDim={handleBgDim} onBackgroundClear={handleBgClear} />;
+    backgroundImage={bgImage} backgroundError={translatedBgError} onBackgroundFile={handleBgFile} onBackgroundDim={handleBgDim} onBackgroundClear={handleBgClear}
+    video={videoPanel} />;
 
   return <LangContext.Provider value={lang}>
     <header className="app-bar">
@@ -240,7 +308,8 @@ export function App() {
       <div className="editor">
         <Preview run={run} visual={params} playing={playing} seed={seed} statusLabel={activePresetText.statusLabel} seedKey={preset.id} title={activePresetText.name}
           setSeed={(value) => value === seed || applySeed(value)} togglePlay={togglePlay} restart={restart} stopped={stop}
-          onEvents={handleEvents} onStep={unlockIfSoundEnabled} backgroundImage={bgImage} />
+          onEvents={handleEvents} onStep={unlockIfSoundEnabled} backgroundImage={bgImage}
+          video={video} videoShare={videoShare} videoSound={videoPreviewSound} onVideoEnded={handleVideoEnded} onVideoTime={handleVideoTime} />
         {!compact && inspector}
       </div>
     </main>

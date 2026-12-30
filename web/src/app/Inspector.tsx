@@ -6,6 +6,8 @@ import type { Field as FieldSpec, Parameters, Preset } from '../simulation/prese
 import type { Variation } from '../simulation/variation';
 import { Icon } from '../ui/Icon';
 import { translateField, uiText, useLang } from '../ui/i18n';
+import { VideoPanel } from './VideoPanel';
+import type { VideoPanelProps } from './VideoPanel';
 
 function NumberControl({ field, id, description, max, value, change }: {
   field: Extract<FieldSpec, { kind: 'number' }>; id: string; description?: string; max: number; value: number; change: (value: number) => void;
@@ -175,14 +177,14 @@ function SoundPanel({ sound, error, onChange, onFile, onTest }: {
   </div>;
 }
 
-export type InspectorSection = FieldSpec['mode'] | 'sound';
+export type InspectorSection = FieldSpec['mode'] | 'sound' | 'video';
 export type InspectorLevel = 'simple' | 'expert';
 const sectionMeta = [
   { mode: 'reset', icon: 'sliders' },
   { mode: 'live', icon: 'sun' },
 ] as const;
 
-export function Inspector({ preset, params, locked, error, errorField, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear }: {
+export function Inspector({ preset, params, locked, error, errorField, section, selectSection, level, selectLevel, change, toggleLock, randomize, reset, sound = DEFAULT_SOUND, soundError, onSoundChange, onSoundFile, onTestSound, backgroundImage, backgroundError, onBackgroundFile, onBackgroundDim, onBackgroundClear, video }: {
   preset: Preset; params: Parameters; locked: ReadonlySet<string>; error: string; errorField?: string;
   section: InspectorSection; selectSection: (section: InspectorSection) => void;
   level: InspectorLevel; selectLevel: (level: InspectorLevel) => void;
@@ -192,6 +194,7 @@ export function Inspector({ preset, params, locked, error, errorField, section, 
   onSoundChange?: (next: SoundConfig) => void; onSoundFile?: (file: File) => void; onTestSound?: () => void;
   backgroundImage?: BackgroundImage | null; backgroundError?: string;
   onBackgroundFile?: (file: File) => void; onBackgroundDim?: (dim: number) => void; onBackgroundClear?: () => void;
+  video?: VideoPanelProps;
 }) {
   const [scope, setScope] = useState<Variation>('all');
   const sectionName = useId();
@@ -206,9 +209,10 @@ export function Inspector({ preset, params, locked, error, errorField, section, 
     ...t.sections[item.mode],
     fields: fields.filter(([, field]) => field.mode === item.mode),
   })).filter((item) => item.fields.length > 0);
-  const tabs: Array<{ mode: InspectorSection; icon: 'sliders' | 'sun' | 'volume'; label: string; note: string }> = [
+  const tabs: Array<{ mode: InspectorSection; icon: 'sliders' | 'sun' | 'volume' | 'play'; label: string; note: string }> = [
     ...available,
     ...(preset.passSound ? [{ mode: 'sound' as const, icon: 'volume' as const, ...t.sections.sound }] : []),
+    ...(video ? [{ mode: 'video' as const, icon: 'play' as const, ...t.sections.video }] : []),
   ];
   const active = tabs.find((item) => item.mode === section) ?? tabs[0];
   const inlineError = fields.some(([key, field]) => key === errorField && field.mode === active?.mode);
@@ -246,5 +250,6 @@ export function Inspector({ preset, params, locked, error, errorField, section, 
     {preset.passSound && onSoundChange && onSoundFile && onTestSound && <div hidden={active?.mode !== 'sound'}>
       <SoundPanel sound={sound} error={soundError} onChange={onSoundChange} onFile={onSoundFile} onTest={onTestSound} />
     </div>}
+    {video && <div hidden={active?.mode !== 'video'}><VideoPanel {...video} /></div>}
   </aside>;
 }

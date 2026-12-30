@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createCompositor, paintVideoElement } from '../composition/composite';
+import type { VideoInfo } from '../composition/video-source';
 import { createClock, TICKS_PER_SECOND } from '../simulation/clock';
 import type { Parameters, Run, SimEvent } from '../simulation/preset';
 import { parseSeed, randomSeed } from '../simulation/seed';
@@ -43,30 +45,81 @@ function SeedField({ seed, change }: { seed: number; change: (seed: number) => b
 
 function readStats(run: Run) { return { tick: run.tick, finished: run.finished, remaining: run.status, resultLabel: run.resultLabel }; }
 
-export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped, onEvents, onStep, backgroundImage }: {
+export function Preview({ run, visual, playing, seed, seedKey, title, statusLabel, setSeed, togglePlay, restart, stopped, onEvents, onStep, backgroundImage,
+  video, videoShare = 50, videoSound = false, onVideoEnded, onVideoTime }: {
   run: Run; visual: Parameters; playing: boolean; seed: number; seedKey: string; title: string; statusLabel: string;
   setSeed: (value: number) => boolean; togglePlay: () => void; restart: () => void; stopped: () => void;
   onEvents?: (events: readonly SimEvent[]) => void; onStep?: () => void; backgroundImage?: BackgroundImage | null;
+  video?: VideoInfo | null; videoShare?: number; videoSound?: boolean;
+  onVideoEnded?: () => void; onVideoTime?: (time: number) => void;
 }) {
   const lang = useLang();
   const t = uiText[lang];
   const canvas = useRef<HTMLCanvasElement>(null);
+  const videoElement = useRef<HTMLVideoElement>(null);
+  const compositor = useRef<ReturnType<typeof createCompositor> | null>(null);
   const latest = useRef(visual);
   const latestEvents = useRef(onEvents);
   const latestBg = useRef(backgroundImage);
+  const latestVideo = useRef(video);
+  const latestShare = useRef(videoShare);
+  latestVideo.current = video;
+  latestShare.current = videoShare;
   const [stats, setStats] = useState(() => readStats(run));
   const [failure, setFailure] = useState(false);
   const [speed, setSpeed] = useState(1);
+
+  function paint(targetRun: Run, targetVisual: Parameters, targetBackground?: BackgroundImage | null) {
+    const element = canvas.current;
+    if (!element) return;
+    const source = latestVideo.current;
+    const videoEl = videoElement.current;
+    if (!source || !videoEl) {
+      drawFrame(element, targetRun, targetVisual, undefined, targetBackground);
+      return;
+    }
+    const ctx = element.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('Не удалось открыть холст Canvas 2D.');
+    compositor.current ??= createCompositor();
+    compositor.current.draw(ctx, {
+      width: element.width, height: element.height, share: latestShare.current / 100,
+      paintVideo: (target, rect) => paintVideoElement(target, rect, videoEl),
+      drawBalls: (target) => targetRun.draw(target, targetVisual, undefined, targetBackground),
+    });
+    onVideoTime?.(videoEl.currentTime);
+  }
+  const paintRef = useRef(paint);
+  paintRef.current = paint;
 
   useLayoutEffect(() => {
     latest.current = visual;
     latestEvents.current = onEvents;
     latestBg.current = backgroundImage;
-    try { drawFrame(canvas.current!, run, visual, undefined, backgroundImage); setFailure(false); }
+    try { paintRef.current(run, visual, backgroundImage); setFailure(false); }
     catch { setFailure(true); }
-  }, [run, visual, onEvents, backgroundImage]);
+  }, [run, visual, onEvents, backgroundImage, video, videoShare]);
 
   useLayoutEffect(() => { setStats(readStats(run)); }, [run, playing]);
+
+  useEffect(() => {
+    const el = videoElement.current;
+    if (!el || !video) return;
+    el.muted = !videoSound;
+    el.playbackRate = speed;
+    if (!playing) { el.pause(); return; }
+    const started = el.play();
+    if (started) void started.catch(() => {
+      if (el.muted) return;
+      // Autoplay with sound was blocked: keep the picture in sync muted until the next user gesture.
+      el.muted = true;
+      void el.play().catch(() => {});
+    });
+  }, [playing, speed, video, videoSound]);
+
+  useEffect(() => {
+    const el = videoElement.current;
+    if (el && video && el.readyState >= 1) el.currentTime = 0;
+  }, [run, video]);
 
   useEffect(() => {
     if (!playing || failure) return;
@@ -78,7 +131,10 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
       clock.frame(now, speed, () => run.step());
       const events = run.drainEvents?.();
       if (events?.length) latestEvents.current?.(events);
-      if (run.tick !== tick) drawFrame(canvas.current!, run, latest.current, undefined, latestBg.current);
+      if (run.tick !== tick || latestVideo.current) {
+        try { paintRef.current(run, latest.current, latestBg.current); }
+        catch { setFailure(true); return; }
+      }
       if (run.finished || now - lastStats >= 100) { setStats(readStats(run)); lastStats = now; }
       if (run.finished) { stopped(); return; }
       raf = requestAnimationFrame(animate);
@@ -98,13 +154,18 @@ export function Preview({ run, visual, playing, seed, seedKey, title, statusLabe
     run.step();
     const events = run.drainEvents?.();
     if (events?.length) latestEvents.current?.(events);
-    drawFrame(canvas.current!, run, latest.current, undefined, latestBg.current);
+    try { paintRef.current(run, latest.current, latestBg.current); setFailure(false); }
+    catch { setFailure(true); }
     setStats(readStats(run));
   }
 
   return <section className="workspace panel" aria-labelledby="preview-title">
     <header className="workspace-heading"><div><p className="eyebrow">{t.previewEyebrow}</p><h2 id="preview-title">{title}</h2></div><span className="badge" title="720 × 1280"><Icon name="crop" /> 9:16</span></header>
     <div className="stage"><canvas className="scene-frame" ref={canvas} width={FRAME.width} height={FRAME.height} aria-label={t.canvasAria} />
+      {video && <video ref={videoElement} className="video-source" src={video.url} muted={!videoSound} playsInline preload="auto"
+        onLoadedData={() => { if (!playing) { try { paintRef.current(run, latest.current, latestBg.current); } catch { setFailure(true); } } }}
+        onSeeked={() => { if (!playing) { try { paintRef.current(run, latest.current, latestBg.current); } catch { setFailure(true); } } }}
+        onEnded={() => { try { paintRef.current(run, latest.current, latestBg.current); } catch { setFailure(true); } onVideoEnded?.(); }} />}
       {failure && <p className="notice error" role="alert">{t.canvasError}</p>}
     </div>
     <footer className="workspace-footer">

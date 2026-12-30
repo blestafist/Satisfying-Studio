@@ -20,6 +20,7 @@ const paths = {
   screen: 'M3 4h18v13H3zM8 21h8m-4-4v4',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
   volume: 'M11 5 6 9H3v6h3l5 4zm4.5 3.5a5 5 0 0 1 0 7m2.8-9.8a9 9 0 0 1 0 12.6',
+  volumeOff: 'M11 5 6 9H3v6h3l5 4zm4.5 2.5 5 5m0-5-5 5',
 };
 
 export function Icon({ name }: { name: keyof typeof paths }) {
