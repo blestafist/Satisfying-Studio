@@ -44,18 +44,28 @@ test('splits a local video into parts, streams them into a folder and keeps sour
   const canvas = page.locator('.scene-frame');
   const before = await canvas.evaluate((element) => element.toDataURL());
 
-  await page.locator('input[type=file][accept="video/*"]').setInputFiles(fixture);
-  await expect(fileRow.locator('.sound-file')).toHaveText('video');
+  await page.locator('input[type=file][accept="video/*"]').setInputFiles({
+    name: 'ИГРАЮТСЯ СБЕЖАТЬ ИЗ ТЮРЬМЫ.mp4', mimeType: 'video/mp4', buffer: await readFile(fixture),
+  });
+  await expect(fileRow.locator('.sound-file')).toHaveText('ИГРАЮТСЯ СБЕЖАТЬ ИЗ ТЮРЬМЫ');
   await expect(page.locator('.video-source')).toHaveCount(1);
   await expect.poll(() => page.locator('.video-source').evaluate((video) => video.readyState)).toBeGreaterThan(1);
   await expect.poll(() => canvas.evaluate((element) => element.toDataURL())).not.toBe(before);
   await expect(page.locator('.video-parts-info')).toHaveText('Частей: 1 · примерно по 2.0 с.');
+  const soundToggle = page.getByRole('button', { name: 'Звук видео: вкл' });
+  await expect(soundToggle).toHaveAttribute('aria-pressed', 'true');
 
   const parts = page.locator('.video-parts-input');
   await parts.fill('2');
   await parts.press('Enter');
   await expect(page.locator('.video-parts-info')).toHaveText('Частей: 2 · примерно по 1.0 с.');
   await page.getByRole('radio', { name: 'Продолжать симуляцию' }).check();
+  // A long video title must ellipsize inside the file row instead of stretching the inspector grid.
+  await expect.poll(() => page.evaluate(() => {
+    const inspector = document.querySelector('.inspector').getBoundingClientRect();
+    const overflowing = [...document.querySelectorAll('.inspector *')].filter((element) => element.getBoundingClientRect().right > inspector.right + 1).length;
+    return { overflowing, scrollWidth: document.documentElement.scrollWidth };
+  })).toEqual({ overflowing: 0, scrollWidth: 1440 });
 
   await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -74,7 +84,7 @@ test('splits a local video into parts, streams them into a folder and keeps sour
     }
     return out;
   });
-  expect(Object.keys(saved).sort()).toEqual(['video-part-1.mp4', 'video-part-2.mp4']);
+  expect(Object.keys(saved).sort()).toEqual(['ИГРАЮТСЯ-СБЕЖАТЬ-ИЗ-ТЮРЬМЫ-part-1.mp4', 'ИГРАЮТСЯ-СБЕЖАТЬ-ИЗ-ТЮРЬМЫ-part-2.mp4']);
   const dir = await mkdtemp(join(tmpdir(), 'studio-e2e-'));
   for (const [name, data] of Object.entries(saved)) {
     const path = join(dir, name);

@@ -55,7 +55,7 @@ export function App() {
   const [videoShare, setVideoShare] = useState(50);
   const [videoParts, setVideoParts] = useState(1);
   const [videoContinueSim, setVideoContinueSim] = useState(false);
-  const [videoPreviewSound, setVideoPreviewSound] = useState(false);
+  const [videoPreviewSound, setVideoPreviewSound] = useState(true);
   const [videoEnded, setVideoEnded] = useState(false);
   const soundEngine = useMemo(() => createSoundEngine(), []);
   const latestSound = useRef(sound);

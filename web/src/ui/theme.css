@@ -65,7 +65,7 @@
 body, h1, h2, p { margin: 0; }
 button, input, select { font: inherit; }
 button, select, summary, input[type='range'] { cursor: pointer; }
-button:disabled, select:disabled { cursor: default; opacity: .45; }
+button:disabled, select:disabled, input:disabled { cursor: default; opacity: .45; }
 :focus-visible { outline: 2px solid var(--md-sys-color-tertiary); outline-offset: 3px; }
 .icon { width: 1.25rem; height: 1.25rem; flex: none; }
 .button, .icon-button {
@@ -97,7 +97,7 @@ button:disabled, select:disabled { cursor: default; opacity: .45; }
 .connected > :first-child { border-start-start-radius: var(--md-shape-full); border-end-start-radius: var(--md-shape-full); }
 .connected > :last-child { border-start-end-radius: var(--md-shape-full); border-end-end-radius: var(--md-shape-full); }
 .connected > :is(:focus-visible, :focus-within) { position: relative; z-index: 1; }
-select, input[type='text'] {
+select, input[type='text'], input[type='url'] {
   min-height: 3rem; min-width: 0; max-width: 100%; padding: .5rem .75rem;
   border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-shape-medium);
   background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface);
